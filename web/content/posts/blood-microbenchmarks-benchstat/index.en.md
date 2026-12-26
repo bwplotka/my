@@ -1,0 +1,405 @@
+---
+title: "benchfmt.blood: Comparing Go, Rust, and Blood Microbenchmarking"
+date: "2026-12-26"
+weight: 1
+categories:
+- blood
+- rust
+- go
+- efficiency
+---
+
+> **TL;DR:** I built [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood), a pure-Blood Go [`benchfmt`](https://go.googlesource.com/proposal/+/master/design/14313-benchmark-format.md) writer, strict proposal 14313 validator, microbenchmark runner, and JSON converter for [`benchstat`](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat).
+>
+> In this post, I compare the same `DecodeVarints` decoder and benchmark workflow across Go, Rust, and [Blood](https://github.com/anomalyco/blood), evaluate Blood's built-in `blood bench` and `bbench` tooling, and share what worked and what broke while writing my first Blood package.
+
+A month after building [`benchfmt.rs`](/2026/rust-microbenchmarks-benchstat/), a new systems language called [Blood](https://blood-lang.org) started flooding my feeds. Anomaly, the team behind OpenCode, published the first public release `v0.0.19` on December 22, 2026, led by Kit Langton. Four days later, on `v0.0.23`, the repo already sits past 12,400 stars, nearly 2,000 open issues, and roughly 590 open pull requests.
+
+The pitch hits every nerve a Go and Rust systems engineer feels. Blood compiles to native code through LLVM and Clang, plus WebAssembly. The language promises compile-time memory safety with no garbage collector and no `'a` lifetime annotations, static typed effects, capability-gated packages, built-in property testing and finite-state model checking, and fast incremental checks across a claimed 3.6-million-line monorepo.
+
+Before getting carried away, Blood's own `README.md` and `SECURITY.md` put a bright warning at the top. The language is early pre-alpha with no backward compatibility before 1.0, its ownership checker has known gaps that still accept some unsafe programs, and its bundled cryptography and TLS are unaudited.
+
+Still, I wanted to learn Blood on a real problem I actually care about. Just like I did for Rust, I asked whether we can get Go's [`benchstat`](/2024/go-microbenchmarks-benchstat/) workflow working cleanly for Blood, and compare Go, Rust, and Blood code side by side.
+
+## What Blood already ships for benchmarking
+
+Unlike Rust, Blood did not leave microbenchmarking as an afterthought. The standard toolchain ships `blood bench`, the `std.perf` module, and an external CLI runner called `apps/bbench`.
+
+Reading `std/perf/bench.blood` and `compiler/runner/bench.blood` showed a surprisingly thoughtful design:
+
+- `blood bench` discovers every public `bench_*` function taking `mut b: std.perf.Bencher` and returning a `u64` checksum. You drive it with a closure-free `while b.step()` loop, very similar to Go's `for b.Loop()`.
+- `std.perf` exposes built-in per-thread runtime intrinsics for `now_ns()`, `heap_allocs()`, `heap_bytes()`, and `buffer_copies()`. You do not need a custom `#[global_allocator]` like `CountingAlloc` in Rust.
+- `blood bench` supports `--samples`, `--hw` for Linux hardware PMU counters, `--save`, `--compare`, `--sums`, and `--twin` to normalize drift against a companion binary.
+- `apps/bbench` works like `hyperfine` with interleaved ABBA scheduling, bootstrap confidence intervals, Welch's t-test, output-parity hashing with BLAKE3 or SHA-256, and Markdown export.
+
+For a pre-alpha language, `blood bench` starts ahead of Rust's `libtest` and even beats Criterion on zero-dependency ergonomics.
+
+### Why I still built `benchfmt.blood`
+
+Inspecting the actual code in `anomalyco/blood` also uncovered five gaps that get in the way of a Go `benchstat` workflow:
+
+1. **Dropped per-batch counters.** `std.perf.Bencher` records `batch_allocs`, `batch_heap_bytes`, `batch_buffer_copies`, and `batch_hw` vectors during a run. Then `Bencher.finish()` collapses all four into single averages and keeps only `batch_ns` in `BenchReport`.
+2. **Hidden allocations in terminal output.** `bench_render_table` prints `median ns/iter`, `p95 ns/iter`, `MB/s`, `peak RSS`, `instr/iter`, and `cyc/iter`. Allocation counts, heap bytes, and buffer copies disappear from the default table and show up only in JSON.
+3. **Comparison output is an alarm, not a diff.** Running `blood bench --compare` reprints the current run's table and appends flat `ALERT:`, `inst_watch`, or `wall_suspect` lines only for flagged rows. Baseline numbers and speedups are hidden.
+4. **No `benchfmt` format, custom metrics, or `/key=value` projections.** `blood bench` has no `report_metric`, no `reset_timer`, and no sub-benchmark dimensions. The runner also refuses any `bench_*` function that declares `needs`, `fails`, `requires`, or type parameters.
+5. **Short defaults and thread-local counters.** `BenchConfig` defaults to 15 batches of 5 ms each, capped at `16,777,216` iterations per batch, rather than long independent epochs like `6 x 2s`. `std.perf.heap_allocs()` is also thread-local only, with no process-wide counter for multi-threaded benchmarks yet.
+
+One subtle quirk sits inside Blood's stats modules too. `std.perf.ratio_ci_95` returns `cur / prev`, so values above `1.0` mean slower, while `std.perf.stats` and `apps/bbench` return `baseline / candidate`, so values above `1.0` mean faster.
+
+## Comparing `DecodeVarints` in Go, Rust, and Blood
+
+To compare real code without drowning in library differences, let's reuse `DecodeVarints` from my [`benchfmt.rs` post](/2026/rust-microbenchmarks-benchstat/). The function is a short unsigned LEB128 varint stream decoder writing into a caller-owned buffer with zero heap allocations.
+
+### Go
+
+```go
+func DecodeVarints(src []byte, dst []uint64) (int, error) {
+	n := 0
+	i := 0
+	for i < len(src) {
+		if n >= len(dst) {
+			return n, ErrDstTooSmall
+		}
+		b := src[i]
+		i++
+		if b < 0x80 {
+			dst[n] = uint64(b)
+			n++
+			continue
+		}
+		x := uint64(b & 0x7f)
+		shift := uint(7)
+		for {
+			if i >= len(src) {
+				return n, ErrUnexpectedEOF
+			}
+			b = src[i]
+			i++
+			x |= uint64(b&0x7f) << shift
+			if b < 0x80 {
+				break
+			}
+			shift += 7
+			if shift >= 64 {
+				return n, ErrOverflow
+			}
+		}
+		dst[n] = x
+		n++
+	}
+	return n, nil
+}
+```
+
+### Rust
+
+```rust
+pub fn decode_varints(src: &[u8], dst: &mut [u64]) -> Result<usize, VarintError> {
+    let mut n = 0usize;
+    let mut i = 0usize;
+    while i < src.len() {
+        if n >= dst.len() {
+            return Err(VarintError::DstTooSmall);
+        }
+        let mut b = src[i];
+        i += 1;
+        if b < 0x80 {
+            dst[n] = u64::from(b);
+            n += 1;
+            continue;
+        }
+        let mut x = u64::from(b & 0x7f);
+        let mut shift = 7u32;
+        loop {
+            if i >= src.len() {
+                return Err(VarintError::UnexpectedEof);
+            }
+            b = src[i];
+            i += 1;
+            x |= u64::from(b & 0x7f) << shift;
+            if b < 0x80 {
+                break;
+            }
+            shift += 7;
+            if shift >= 64 {
+                return Err(VarintError::Overflow);
+            }
+        }
+        dst[n] = x;
+        n += 1;
+    }
+    Ok(n)
+}
+```
+
+### Blood
+
+Here is the same decoder in Blood `0.0.23`, type-checked with `blood check` and executed under `blood test --engine vm`. I tag Blood blocks with `rust` highlighting here because Hugo's highlighter predates Blood.
+
+```rust
+@derive(std.Eq, std.Show, Copy)
+pub enum VarintError {
+    DstTooSmall,
+    UnexpectedEof,
+    Overflow,
+}
+
+pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError } {
+    let n: u64 = 0
+    let i: u64 = 0
+    let src_len = src.len()
+    while i < src_len {
+        if n >= dst.len() {
+            fail .DstTooSmall
+        }
+        let b = src[i]
+        i += 1
+        if b < 0x80 {
+            dst[n] = b.to_u64()
+            n += 1
+            continue
+        }
+        let x: u64 = (b & 0x7f).to_u64()
+        let shift: u64 = 7
+        loop {
+            if i >= src_len {
+                fail .UnexpectedEof
+            }
+            let next = src[i]
+            i += 1
+            x |= (next & 0x7f).to_u64() << shift
+            if next < 0x80 {
+                break
+            }
+            shift += 7
+            if shift >= 64 {
+                fail .Overflow
+            }
+        }
+        dst[n] = x
+        n += 1
+    }
+    n
+}
+```
+
+The Blood version reads like a calmer middle ground between Go and Rust. Three details stand out right away:
+
+- **No `let mut`, no semicolons, and typed `fails` clauses.** Local bindings are mutable by default, while parameter modes stay explicit at the signature and call site. Bare `src: [u8]` is a read borrow, `mut dst: Vec<u64>` is an exclusive borrow, and `move` transfers ownership. Instead of wrapping the return type in `Result`, the function declares `fails { VarintError }` and exits with `fail .DstTooSmall`.
+- **No `&` reference soup or `'a` lifetimes.** The compiler tracks where borrowed views originate instead of forcing lifetime parameters into signatures. You pay for that with explicit `.clone()` when moving out of a read borrow, and `Vec.get` clones while `get_view` borrows.
+- **Explicit `.to_u64()` conversions and checked release arithmetic.** Blood drops Rust's `as` casts in favor of explicit methods like `.to_u64()`, and keeps integer overflow checks enabled in `--release` builds by default unless you mark a function `@overflow(wrap)` or call `.wrapping_add`.
+
+## Comparing the benchmark code
+
+The bigger difference shows up when you actually write the benchmark.
+
+### Go with `testing.B`
+
+```go
+func BenchmarkDecodeVarints(b *testing.B) {
+	raw, err := os.ReadFile("testdata/varints_2000.bin")
+	if err != nil {
+		b.Fatal(err)
+	}
+	dst := make([]uint64, 2000)
+
+	b.Run("samples=2000/lang=go", func(b *testing.B) {
+		b.SetBytes(int64(len(raw)))
+		b.ReportAllocs()
+		for b.Loop() {
+			n, err := DecodeVarints(raw, dst)
+			if err != nil || n != 2000 {
+				b.Fatalf("unexpected decode result: n=%d err=%v", n, err)
+			}
+		}
+	})
+}
+```
+
+### Rust with `benchfmt.rs`
+
+```rust
+#[global_allocator]
+static ALLOC: CountingAlloc = CountingAlloc::new();
+
+fn main() {
+    let raw = fs::read("testdata/varints_2000.bin").unwrap();
+    let mut dst = vec![0u64; 2000];
+
+    Suite::from_env("github.com/bwplotka/benchmarks/benchmarks/rust-go-decode")
+        .with_alloc(&ALLOC)
+        .bench("DecodeVarints/samples=2000/lang=rust", |b| {
+            b.set_bytes(raw.len() as u64);
+            b.report_allocs();
+            while b.keep_running() {
+                let n = decode_varints(black_box(&raw), black_box(&mut dst)).unwrap();
+                assert_eq!(n, 2000);
+                black_box(dst[n - 1]);
+            }
+        })
+        .run();
+}
+```
+
+### Blood with built-in `blood bench`
+
+```rust
+pub fn bench_decode_varints(mut b: std.perf.Bencher) -> u64 {
+    let raw: Vec<u8> = [0x01, 0xac, 0x02, 0x96, 0x01]
+    let dst = Vec.filled<u64>(3, 0)
+    b.set_bytes_per_iter(raw.len())
+    let acc: u64 = 0
+    while b.step() {
+        let n = decode_varints(raw.view_of(), mut dst) ?? 0
+        acc = acc.wrapping_add(n)
+    }
+    acc
+}
+```
+
+Notice the two constraints `blood bench` imposes here. First, `bench_decode_varints` cannot read `testdata/varints_2000.bin` from disk because `blood bench` exits with `unsupported_service_needs` if a benchmark declares `needs { std.sys.Fs }`. Second, `bench_decode_varints` cannot propagate `VarintError` with `?`, so I swallowed the error with `?? 0`.
+
+### Blood with `benchfmt.blood`
+
+Running [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) from `main()` removes both restrictions, adds `/key=value` names and Go-compatible flags, and skips any global allocator boilerplate because `std.perf` tracks allocations natively:
+
+```rust
+pub fn main() fails { benchfmt.FormatError, std.sys.IoError, VarintError } {
+    provide { std.sys.Host } {
+        let raw = std.sys.Fs.read("testdata/varints_2000.bin")?
+        let dst = Vec.filled<u64>(2000, 0)
+        let suite = benchfmt.suite_from_env(
+            "github.com/bwplotka/benchmarks/benchmarks/rust-go-decode",
+        )?
+
+        suite.bench("DecodeVarints/samples=2000/lang=blood") { mut b =>
+            b.set_bytes(raw.len())
+            b.report_allocs()
+            let acc: u64 = 0
+            while b.step() {
+                let n = decode_varints(raw.view_of(), mut dst)?
+                assert n == 2000
+                acc = acc.wrapping_add(dst[n - 1])
+            }
+            let _ = acc.black_box()
+        }?
+    }
+}
+```
+
+Because capturing closures in Blood are second-class and cannot be stored in a `Vec`, `Suite.bench` executes each benchmark's epochs immediately instead of collecting closures for a final `.run()` call like `benchfmt.rs`. Even nicer, `Suite.bench` declares `body: (mut Bencher) -> () fails E` with no explicit generic type argument, so `decode_varints(...)?` propagates `VarintError` straight out of the closure into `main()`.
+
+For benchmarks that also need host services like `std.sys.Fs` inside the loop, [`runner.blood`](https://github.com/bwplotka/benchfmt.blood/blob/a81fe90/runner.blood#L547) lets you drop the closure completely:
+
+```rust
+let count = suite.epochs("ReadFixture/lang=blood")?
+for _ in 0..count {
+    let b = suite.start("ReadFixture/lang=blood")
+    while b.step() {
+        let text = std.sys.Fs.read_text("sample.txt")?
+        let _ = text.len().black_box()
+    }
+    suite.emit(b.finish())?
+}
+```
+
+## Comparing `blood bench` output against `benchfmt` and `benchstat`
+
+The other reason I wrote `benchfmt.blood` is how differently the two output formats behave when reviewing a pull request.
+
+`benchfmt` gives you one plain-text wire format that is readable in a terminal, diffable in Git, and combinable with `cat`. Blood spreads benchmarking across four formats in `blood bench`, namely `bench_render_table`, `--json` `BenchReport`, `--save` JSONL baselines, and `--compare --json` verdicts, plus three more in `apps/bbench`.
+
+Here is the layout produced by `blood bench --compare` in `compiler/runner/bench.blood`:
+
+```text
+name            median ns/iter  p95 ns/iter    MB/s   peak RSS  instr/iter  cyc/iter
+------------------------------------------------------------------------------------
+app.bench_sum             3.50         4.00       -    4.0 MiB           -         -
+app.bench_copy            8.00         9.25  8000.0  512.0 KiB       18.25      9.50
+bench: 2 benchmarks (-O3)
+geomean vs twin: 1.0320x
+inst_watch app.bench_copy +1.4% insts
+ALERT: BENCH_REGRESSION app.bench_copy heap_bytes 0.0 -> 64.0 B/iter
+```
+
+Blood's JSON formats win on built-in telemetry and provenance. `BenchReport` carries `checksum`, `rss_bytes`, `peak_rss_bytes`, `buffer_copies_per_iter`, and four PMU counters with explicit `null` when unavailable. `apps/bbench` adds `predecessor`, ABBA `round` and `seq`, PMU multiplexing residency, page faults, stripped binary size, and publication tiers.
+
+For human comparison, `benchstat` still wins cleanly. Pipe `benchfmt.blood`'s converter or `Suite` output into `benchstat` and you get aligned side-by-side baselines, spreads, percent deltas, `p`-values, and sample counts for every metric.
+
+```bash
+blood build -o benchfmt
+
+# Convert existing blood bench JSON or --save JSONL without touching benchmark code
+blood bench --json | ./benchfmt blood --pkg app --cpu 2 --hw --copies > blood.txt
+./benchfmt validate --strict blood.txt
+benchstat old.txt blood.txt
+```
+
+Here is real `benchstat` output verified against the exact golden format emitted by [`format.blood`](https://github.com/bwplotka/benchfmt.blood/blob/a81fe90/format.blood#L333):
+
+```text
+goos: linux
+goarch: amd64
+pkg: app/codec
+cpu: AMD Ryzen 9
+lang: blood
+                    │    old.txt    │              new.txt              │
+                    │    sec/op     │    sec/op     vs base             │
+Decode/lang=blood-2   12.42n ± ∞ ¹    10.10n ± ∞ ¹  ~ (p=0.333 n=2) ²
+
+                    │    old.txt    │              new.txt              │
+                    │     B/op      │     B/op      vs base             │
+Decode/lang=blood-2    64.00 ± ∞ ¹     32.00 ± ∞ ¹  ~ (p=0.333 n=2) ²
+
+                    │    old.txt    │              new.txt              │
+                    │   allocs/op   │  allocs/op    vs base             │
+Decode/lang=blood-2    2.000 ± ∞ ¹     1.000 ± ∞ ¹  ~ (p=0.333 n=2) ²
+```
+
+### Framework comparison
+
+| Dimension | Go `testing.B` | Rust Criterion | `benchfmt.rs` | Blood `blood bench` | `benchfmt.blood` |
+| --- | --- | --- | --- | --- | --- |
+| Extra dependencies | `0` | `~40+` crates | `0`, optional `pprof` | `0` | `0` |
+| Loop API | `for b.Loop()` | Closure in `b.iter` | `while b.keep_running()` | `while b.step()` | `while b.step()` |
+| Timer control | `ResetTimer`, `StopTimer` | `iter_batched` | `reset_timer` | Pre-loop setup only | `reset_timer` |
+| Default sampling | Calibrated epochs | 100 linear-ramp samples | Calibrated epochs | 15 batches, 5 ms each | Calibrated epochs |
+| Heap tracking | Process-wide | None built in | Thread-local or process | Thread-local intrinsics | Thread-local intrinsics |
+| Custom metrics | `b.ReportMetric` | One `Measurement` trait | `b.report_metric` | None | `b.report_metric` |
+| `/key=value` dims | Nested `b.Run` | `BenchmarkGroup` | Flat names | None | Flat names |
+| `needs` and `fails` | Allowed | Allowed | Allowed | Rejected | Allowed via `Suite` |
+| `pprof` output | Yes | External | Yes | Separate `blood profile` | Separate `blood profile` |
+| Cross-lang tables | `benchstat` | Pairwise only | `benchstat` | Pairwise `--compare` | `benchstat` |
+
+## What about Blood vs Go vs Rust runtime numbers?
+
+In my [November post](/2026/rust-microbenchmarks-benchstat/) on a 24-core Intel Xeon Linux workstation, `DecodeVarints` across 6 steady-state 2-second epochs at `-cpu 2` ran at `8.536µ ± 1%` in Go 1.26.8 and `4.902µ ± 2%` in Rust 1.99.1, both with `0 B/op` and `0 allocs/op`.
+
+I am intentionally holding off on printing a Blood row in that table yet. The workstation I wrote `benchfmt.blood` on did not have Clang 18 installed, and pointing `BLOOD_CC` at an LLVM trunk Clang binary failed codegen because trunk expects `-i128:128` in the x86-64 DataLayout while Blood `0.0.23` emits the older DataLayout without it. Blood compiles through LLVM `-O3` just like Rust, so I expect `DecodeVarints` to land close to Rust once measured on the same machine, and I do not want to guess the exact delta.
+
+> **TODO(bwplotka):** Run `DecodeVarints` and `DecodeRemoteWrite2` on the same 24-core Xeon workstation with Clang 18 and Blood `0.0.23` (`-benchtime 2s -count 6 -cpu 2 -benchmem`), then add the real `benchstat -col /lang go.txt rust.txt blood.txt` table before publishing this draft.
+
+## First impressions from writing a real Blood package
+
+`benchfmt.blood` ended up at 1,858 lines of Blood across four source files plus 367 lines of tests, passing `blood check`, `blood lint` with zero findings, and the Linux CI job in [run 51940292344](https://github.com/bwplotka/benchfmt.blood/actions/runs/51940292344) on `ubuntu-latest` with Clang 18 and all 19 native tests passing.
+
+Three things genuinely impressed me:
+
+- **Testing with `provide` is a joy.** Testing [`run_cli`](https://github.com/bwplotka/benchfmt.blood/blob/a81fe90/convert_tests.blood#L87-L104) took zero mock traits and zero temp directories. Wrapping the test in `provide { std.sys.MemFs, std.sys.Stdio.Capture }` gave me an isolated filesystem and captured stdin and stdout in one line.
+- **Diagnostics and `blood lint` punch above their weight.** `blood check` caught borrow escapes and missing `?` with specific fix hints. `blood lint` immediately flagged `silent_catch` wildcard arms, `clone_in_loop`, `needless_clone`, `bool_param_flag`, and an unused `fails` entry.
+- **Honest verification boundaries.** Blood's `compiler/prove` verifier discharges provable bounds and overflow checks deterministically without an SMT solver, and `pkg/verify` exposes a `Proof<A>` enum that distinguishes `.Proved` exhaustive finite-state traversal from `.Bounded` and `.Sampled` runs. Separating proved and sampled verdicts in the type itself is refreshing.
+
+Four rough edges stood out just as clearly:
+
+- **VM testing skips host effects.** `blood test --engine vm` ran 15 of my 19 tests without Clang, yet refused the 4 tests touching `std.perf.now_ns()`, `std.sys.Stdio.Capture`, or `std.sys.MemFs`. Even `std.os.host_cpu()` calls `uname` and forces native execution, which is why `benchfmt.blood` exposes pure `convert_blood_json_with` and `new_suite_with` helpers.
+- **Build speed only shines on `check`.** Warm type-checking is snappy, and Blood's own [`blood-benchmarks`](https://github.com/anomalyco/blood-benchmarks) repository reports `80.53 ms` versus `7,568 ms` for batch `cargo check --workspace` on a 1.045-million-line chain. The same benchmark repo honestly lists a leaf body-edit dev build at `9,480 ms` versus `742.9 ms` for `cargo build --offline`, plus a slower cold release build at `62,462 ms` versus `41,805 ms`.
+- **Workspace-only local dependencies.** A `.Path` dependency in `package.blood` must live under a shared `workspace.blood` ancestor, so quick cross-folder experiments need a workspace file or a `.Git` dependency.
+- **Pre-alpha stability.** Blood's `0.0.x` releases move daily with no backward compatibility, the ownership checker has documented gaps, and `blood bench` itself has open bugs like spurious checksum mismatches in [issue #1916](https://github.com/anomalyco/blood/issues/1916).
+
+## Summary
+
+Should you use Blood in production today? No, and Blood's own authors say the same thing. Should you keep an eye on Blood? Yes. Static `needs` and `provide` effects, built-in `std.perf` allocation counters, capability-gated dependencies, and a strict `Proof<A>` verification vocabulary solve real pain points in Go and Rust.
+
+For benchmarking specifically, keeping [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) around gives me Go proposal 14313 validation, a `Suite` runner that matches Go and `benchfmt.rs`, and a converter from `blood bench` and `bbench` JSON straight into `benchstat`. In parallel, the best long-term home for preserving per-batch allocation arrays, showing allocation columns in `bench_render_table`, and adding `report_metric` or `--format benchfmt` is upstream in `anomalyco/blood`.
+
+Try [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) out, and let me know on GitHub what breaks on your machine or which Blood features you want compared next.
