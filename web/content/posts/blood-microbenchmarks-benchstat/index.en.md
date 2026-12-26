@@ -254,7 +254,9 @@ pub fn bench_decode_varints(mut b: std.perf.Bencher) -> u64 {
 }
 ```
 
-Notice the two constraints `blood bench` imposes here. First, `bench_decode_varints` cannot read `testdata/varints_2000.bin` from disk because `blood bench` exits with `unsupported_service_needs` if a benchmark declares `needs { std.sys.Fs }`. Second, `bench_decode_varints` cannot propagate `VarintError` with `?`, so I swallowed the error with `?? 0`.
+Notice two deliberate constraints `blood bench` imposes here. First, `bench_decode_varints` cannot read `testdata/varints_2000.bin` from disk. `blood bench` used to skip benchmarks with `needs` silently in [issue #1338](https://github.com/anomalyco/blood/issues/1338), and [PR #1788](https://github.com/anomalyco/blood/pull/1788) turned that into an exit-1 `unsupported_service_needs` error rather than granting host services implicitly. Because Blood has no `include_bytes!` or `//go:embed` yet, tracked in [issue #1547](https://github.com/anomalyco/blood/issues/1547), I had to inline the byte vector.
+
+Second, `bench_decode_varints` cannot declare `fails { VarintError }` to propagate errors with `?`, so I swallowed the error with `?? 0`. Unlike `needs`, `bench_check_fn_sig` classifies `fails` as a plain signature mismatch, so `blood bench` discovery silently skips the function unless you pass its name explicitly.
 
 ### Blood with `benchfmt.blood`
 
