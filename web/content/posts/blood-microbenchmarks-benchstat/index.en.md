@@ -7,6 +7,9 @@ categories:
 - rust
 - go
 - efficiency
+images:
+- "/og-images/benchfmt-blood.png"
+featuredImage: "/og-images/benchfmt-blood.png"
 ---
 
 > **TL;DR:** I built [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood), a pure-Blood Go [`benchfmt`](https://go.googlesource.com/proposal/+/master/design/14313-benchmark-format.md) writer, strict proposal 14313 validator, microbenchmark runner, and JSON converter for [`benchstat`](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat).
