@@ -184,7 +184,7 @@ The Blood version reads like a calmer middle ground between Go and Rust. Four de
   - **Second-class capturing closures.** You can pass a capturing closure straight into a function, not store it in a struct or a `Vec`. As a result, `benchfmt.blood` runs each benchmark right away instead of queueing closures for `.run()`. Blood also lacks `Vec.iter()` and `Map.iter()` today, leaning on `for` loops and `for_each`.
   - **Subtle active-borrow conflicts and origin hints.** Without `&` sigils, `let r = rows[i]` creates a live view that blocks writing to `rows` until `r`'s last use. Returning a view drawn from multiple parameters can also require an explicit `from { a, b }` origin ceiling.
   - **No `move` out of indexes or hidden sharing.** You cannot move a non-copy element straight out of `v[i]`, so you use `Vec.take` or `Vec.replace` instead. Blood also does no implicit refcounting, so sharing across tasks requires an explicit `linear` `Shared<T>` wrapper.
-- **Explicit `.to_u64()` conversions and checked release arithmetic.** Blood drops Rust's `as` casts in favor of methods like `.to_u64()`, and keeps integer overflow and shift-count checks enabled in `--release` builds unless you mark a function `@overflow(wrap)` or call `.wrapping_add`. Explicit conversion methods read cleanly in chains, though note one catch: integer `.to_*()` calls still wrap instead of trapping, so they do not prevent silent truncation on their own. Checked arithmetic in release mode is a great default for safety, since bugs do not vanish just because you passed `--release`. For hot integer loops you pay for those extra checks until you opt out with `@overflow(wrap)`, which I measure below.
+- **Explicit `.to_u64()` conversions and checked release arithmetic.** Blood drops Rust's `as` casts in favor of methods like `.to_u64()`, and keeps integer overflow and shift-count checks enabled in `--release` builds unless you mark a function `@overflow(wrap)` or call `.wrapping_add`. Explicit conversion methods read cleanly in chains, though note one catch: integer `.to_*()` calls still wrap instead of trapping, so they do not prevent silent truncation on their own. Checked arithmetic in release mode is a great default for safety, since bugs do not vanish just because you passed `--release`. You might expect those checks to slow down hot integer loops, though as I measure below, LLVM already drops them in `DecodeVarints` and opting into `@overflow(wrap)` actually ran slightly slower.
 
 ## Comparing the benchmark code
 
@@ -374,11 +374,69 @@ Decode/lang=blood-2    2.000 ± ∞ ¹     1.000 ± ∞ ¹  ~ (p=0.333 n=2) ²
 
 ## What about Blood vs Go vs Rust runtime numbers?
 
-In my [November post](/2026/rust-microbenchmarks-benchstat/) on a 24-core Intel Xeon Linux workstation, `DecodeVarints` across 6 steady-state 2-second epochs at `-cpu 2` ran at `8.536µ ± 1%` in Go 1.26.8 and `4.902µ ± 2%` in Rust 1.99.1, both with `0 B/op` and `0 allocs/op`.
+To compare all three languages fairly on the same 24-core Intel Xeon 2.20GHz Linux workstation, I re-ran `DecodeVarints` and Prometheus Remote Write 2.0 `DecodeRemoteWrite` using the same fixtures from [`bwplotka/benchmarks`](https://github.com/bwplotka/benchmarks/tree/ba8a43d/benchmarks/rust-go-decode) with `-benchtime 2s -count 6 -cpu 2 -benchmem`. Go ran on `1.27.4` with `golang/snappy` and `vtprotobuf`. Rust ran on `1.99.1` with `benchfmt.rs`, `CountingAlloc`, `snap`, and `prost`.
 
-I am intentionally holding off on printing a Blood row in that table yet. The workstation I wrote `benchfmt.blood` on did not have Clang 18 installed, and pointing `BLOOD_CC` at an LLVM trunk Clang binary failed codegen because trunk expects `-i128:128` in the x86-64 DataLayout while Blood `0.0.23` emits the older DataLayout without it. Blood compiles through LLVM `-O3` just like Rust, so I expect `DecodeVarints` to land close to Rust once measured on the same machine, and I do not want to guess the exact delta.
+The host workstation only had an LLVM trunk Clang binary, which rejected Blood `0.0.23` IR because trunk expects `-i128:128` in the x86-64 DataLayout while Blood `0.0.23` emits the older DataLayout without it. To compile natively without touching host packages, I ran `blood build --release` inside an `ubuntu:24.04` container with `BLOOD_CC=clang-18` using Ubuntu Clang `18.1.3`, then executed the resulting binary directly on the host. For `DecodeRemoteWrite`, the Blood binary pairs Blood `0.0.23`'s first-party `snappy` and `proto` packages from [tag `v0.0.23`](https://github.com/anomalyco/blood/tree/v0.0.23) with a `proto.Reader` decoder matching `pkg/proto`'s generated codec shape, driven by [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood/commit/a81fe90) `Suite`. Before timing starts, it asserts exact parity against `testdata/manifest.json` for decoded varint count and sum, series, sample, histogram, exemplar, and symbol counts, and the `f64` value-bits XOR.
 
-> **TODO(bwplotka):** Run `DecodeVarints` and `DecodeRemoteWrite2` on the same 24-core Xeon workstation with Clang 18 and Blood `0.0.23` (`-benchtime 2s -count 6 -cpu 2 -benchmem`), then add the real `benchstat -col /lang go.txt rust.txt blood.txt` table before publishing this draft.
+```bash
+benchstat -col /lang go.txt rust.txt blood.txt
+```
+
+```text
+goos: linux
+goarch: amd64
+pkg: github.com/bwplotka/benchmarks/benchmarks/rust-go-decode
+cpu: Intel(R) Xeon(R) CPU @ 2.20GHz
+                                          │     go      │                rust                │               blood                │
+                                          │   sec/op    │   sec/op     vs base               │   sec/op     vs base               │
+DecodeVarints/samples=2000-2                9.103µ ± 3%   4.891µ ± 3%  -46.27% (p=0.002 n=6)   5.037µ ± 1%  -44.67% (p=0.002 n=6)
+DecodeRemoteWrite/proto=v2/samples=200-2    269.1µ ± 1%   232.6µ ± 3%  -13.55% (p=0.002 n=6)   125.5µ ± 2%  -53.36% (p=0.002 n=6)
+DecodeRemoteWrite/proto=v2/samples=2000-2   2.443m ± 1%   2.022m ± 1%  -17.23% (p=0.002 n=6)   1.282m ± 1%  -47.52% (p=0.002 n=6)
+geomean                                     181.5µ        132.0µ       -27.29%                 93.23µ       -48.65%
+
+                                          │      go      │                rust                 │                blood                 │
+                                          │     B/s      │     B/s       vs base               │     B/s       vs base                │
+DecodeVarints/samples=2000-2                502.7Mi ± 3%   935.6Mi ± 3%  +86.12% (p=0.002 n=6)   908.5Mi ± 1%   +80.73% (p=0.002 n=6)
+DecodeRemoteWrite/proto=v2/samples=200-2    29.44Mi ± 1%   34.06Mi ± 3%  +15.68% (p=0.002 n=6)   63.12Mi ± 2%  +114.42% (p=0.002 n=6)
+DecodeRemoteWrite/proto=v2/samples=2000-2   22.79Mi ± 1%   27.53Mi ± 1%  +20.82% (p=0.002 n=6)   43.43Mi ± 1%   +90.56% (p=0.002 n=6)
+geomean                                     69.61Mi        95.73Mi       +37.53%                 135.5Mi        +94.73%
+
+                                          │       go       │                 rust                  │                 blood                 │
+                                          │      B/op      │     B/op      vs base                 │     B/op      vs base                 │
+DecodeVarints/samples=2000-2                  0.000 ± 0%       0.000 ± 0%        ~ (p=1.000 n=6) ¹     0.000 ± 0%        ~ (p=1.000 n=6) ¹
+DecodeRemoteWrite/proto=v2/samples=200-2    190.7Ki ± 0%     271.9Ki ± 0%  +42.59% (p=0.002 n=6)     246.1Ki ± 0%  +29.03% (p=0.002 n=6)
+DecodeRemoteWrite/proto=v2/samples=2000-2   1.568Mi ± 0%     2.053Mi ± 0%  +30.98% (p=0.002 n=6)     1.773Mi ± 0%  +13.08% (p=0.002 n=6)
+geomean                                                  ²                 +23.15%               ²                 +13.42%               ²
+¹ all samples are equal
+² summaries must be >0 to compute geomean
+
+                                          │       go       │                 rust                  │                blood                 │
+                                          │   allocs/op    │  allocs/op    vs base                 │  allocs/op   vs base                 │
+DecodeVarints/samples=2000-2                  0.000 ± 0%       0.000 ± 0%        ~ (p=1.000 n=6) ¹    0.000 ± 0%        ~ (p=1.000 n=6) ¹
+DecodeRemoteWrite/proto=v2/samples=200-2     2189.0 ± 0%      1905.0 ± 0%  -12.97% (p=0.002 n=6)      861.0 ± 0%  -60.67% (p=0.002 n=6)
+DecodeRemoteWrite/proto=v2/samples=2000-2   19.297k ± 0%     16.490k ± 0%  -14.55% (p=0.002 n=6)     7.526k ± 0%  -61.00% (p=0.002 n=6)
+geomean                                                  ²                  -9.40%               ²                -46.47%               ²
+¹ all samples are equal
+² summaries must be >0 to compute geomean
+```
+
+Four findings stand out:
+
+- **On a pure loop, Blood lands within 3% of Rust.** `DecodeVarints` ran at `5.037µ ± 1%` in Blood versus `4.891µ ± 3%` in Rust, `+2.99%` with `p=0.015`, and `44.67%` faster than Go `1.27.4` at `9.103µ ± 3%`, all with `0 B/op` and `0 allocs/op`. Go `1.27.4` was slightly slower on `DecodeVarints` than Go `1.26.8` in my [November post](/2026/rust-microbenchmarks-benchstat/) at `9.103µ` versus `8.536µ`, while `DecodeRemoteWrite` stayed flat.
+- **Adding `@overflow(wrap)` actually slowed `DecodeVarints` down.** Disassembling `decode_varints` from `blood build --release --symbols` shows LLVM already unrolled all nine continuation shifts and left no overflow traps in the hot loop. Marking a copy `@overflow(wrap)` changed inlining so it landed inside the benchmark closure and ran `+8.39%` slower:
+
+  ```text
+  goos: linux
+  goarch: amd64
+  pkg: github.com/bwplotka/benchmarks/benchmarks/rust-go-decode
+  cpu: Intel(R) Xeon(R) CPU @ 2.20GHz
+                               │   checked   │                wrap                │
+                               │   sec/op    │    sec/op     vs base              │
+  DecodeVarints/samples=2000-2   5.037µ ± 1%   5.460µ ± 10%  +8.39% (p=0.002 n=6)
+  ```
+
+- **Blood beats Go and Rust on `DecodeRemoteWrite` because of library and string-layout choices, not magic codegen.** At `2,000` series, Blood hit `1.282m ± 1%`, which is `47.52%` faster than Go and `36.60%` faster than Rust, with `7.526k allocs/op` compared to `19.297k` in Go and `16.490k` in Rust. Two design details explain that drop. First, Blood's `pkg/proto` `read_packed_varint_bulk` calls `count_varints` and `out.reserve(count)` before decoding with 16-byte SIMD MaskedVByte, avoiding the per-element `Vec::push` growth that dominated `prost` in my November profile. Second, Blood's `str` stores up to 23 bytes inline, covering `2,165` of `2,869` symbols in `rw2_2000.snappy` and `365` of `529` in `rw2_200.snappy` with zero heap allocations. Blood's `1.773Mi B/op` sits between Go's `1.568Mi` and Rust's `2.053Mi`, and running `1000x` under `/usr/bin/time -v` confirmed `1.33s` total CPU and `3,500 KiB` peak RSS.
+- **CPU target defaults did not skew the table.** Blood compiles for `x86-64-v3` by default, while Go and Rust target baseline `x86-64`. Rebuilding Blood with `BLOOD_CPU=generic` stayed within `0.16%` geomean across all three benchmarks, at `5.038µ`, `127.5µ`, and `1.267m`.
 
 ## First impressions from writing a real Blood package
 
