@@ -12,15 +12,15 @@ images:
 featuredImage: "/og-images/benchfmt-blood.png"
 ---
 
-> **TL;DR:** New hyped "blood" languages poped out, so we take it for a spin to learn more. Not a game changer, but fun ideas and improvement. 
+> **TL;DR:** A new [Blood](https://github.com/anomalyco/blood) language was published recently, so we take it for a spin to learn more. It's not a game changer, but it has some fun ideas and innovations to learn from. 
 >
 > In this post, I compare the same `DecodeVarints` decoder and benchmark workflow across Go, Rust, and [Blood](https://github.com/anomalyco/blood), evaluate Blood's built-in `blood bench` and `bbench` tooling, and share what worked and what broke while writing my first Blood package.
 
-It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **create them** so we should expect new stuff more often. I think there's value in those new SW rewrites we will see from now on. While unstable, distracting and not ideal for production use they often pack amazing ideas and innovations we can combine one day into a better tech in future.
+It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **create them** so we should expect new stuff more often. I think there's value in those new SW rewrites we will see from now on. While unstable, distracting and not ideal for production use, they often pack amazing ideas and innovations we can combine one day into a better tech in future.
 
 That's why I got curious about a new systems language called [Blood](https://blood-lang.org) which started flooding my feeds. Anomaly, the team behind OpenCode, published the first public release `v0.0.19` on December 22, 2026, led by Kit Langton. Four days later, on `v0.0.23`, the repo already sits past 12,400 stars, nearly 2,000 open issues, and roughly 590 open pull requests. Things move quick.
 
-Blood compiles to native code through LLVM and Clang, plus WebAssembly. The language promises compile-time memory safety with no garbage collector and no `'a` lifetime annotations, static typed effects, capability-gated packages, built-in property testing and finite-state model checking, and fast incremental checks across a claimed 3.6-million-line monorepo.
+Blood compiles to native code through LLVM and Clang, plus WebAssembly. The language promises compile-time memory safety with no garbage collector and no `'a` lifetime annotations. It has static typed effects, capability-gated packages, built-in property testing, finite-state model checking, and fast incremental checks across a claimed 3.6-million-line monorepo.
 
 Just like I did for Rust, I asked whether we can get Go's [`benchstat`](/2024/go-microbenchmarks-benchstat/) workflow working cleanly for Blood, and compare Go, Rust, and Blood code side by side.
 
@@ -30,7 +30,7 @@ Unlike Rust, Blood did not leave microbenchmarking as an afterthought. The stand
 
 Reading `std/perf/bench.blood` and `compiler/runner/bench.blood` showed a surprisingly thoughtful design:
 
-- `blood bench` discovers every public `bench_*` function taking `mut b: std.perf.Bencher` and returning a `u64` checksum. You drive it with a closure-free `while b.step()` loop, very similar to Go's `for b.Loop()`.
+-  Similar to `go test -bench`, `blood bench` discovers every public `bench_*` function taking `mut b: std.perf.Bencher` and returning a `u64` checksum. You drive it with a closure-free `while b.step()` loop, very similar to Go's `for b.Loop()`.
 - `std.perf` exposes built-in per-thread runtime intrinsics for `now_ns()`, `heap_allocs()`, `heap_bytes()`, and `buffer_copies()`. You do not need a custom `#[global_allocator]` like `CountingAlloc` in Rust.
 - `blood bench` supports `--samples`, `--hw` for Linux hardware PMU counters, `--save`, `--compare`, `--sums`, and `--twin` to normalize drift against a companion binary.
 - `apps/bbench` works like `hyperfine` with interleaved ABBA scheduling, bootstrap confidence intervals, Welch's t-test, output-parity hashing with BLAKE3 or SHA-256, and Markdown export.
