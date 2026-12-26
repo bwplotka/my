@@ -37,17 +37,6 @@ Reading `std/perf/bench.blood` and `compiler/runner/bench.blood` showed a surpri
 
 For a pre-alpha language, `blood bench` starts ahead of Rust's `libtest` and even beats Criterion on zero-dependency ergonomics.
 
-### Why I still built `benchfmt.blood`
-
-Inspecting the actual code in `anomalyco/blood` also uncovered five gaps that get in the way of a Go `benchstat` workflow:
-
-1. **Dropped per-batch counters.** `std.perf.Bencher` records `batch_allocs`, `batch_heap_bytes`, `batch_buffer_copies`, and `batch_hw` vectors during a run. Then `Bencher.finish()` collapses all four into single averages and keeps only `batch_ns` in `BenchReport`.
-2. **Hidden allocations in terminal output.** `bench_render_table` prints `median ns/iter`, `p95 ns/iter`, `MB/s`, `peak RSS`, `instr/iter`, and `cyc/iter`. Allocation counts, heap bytes, and buffer copies disappear from the default table and show up only in JSON.
-3. **Comparison output is an alarm, not a diff.** Running `blood bench --compare` reprints the current run's table and appends flat `ALERT:`, `inst_watch`, or `wall_suspect` lines only for flagged rows. Baseline numbers and speedups are hidden.
-4. **No `benchfmt` format, custom metrics, or `/key=value` projections.** `blood bench` has no `report_metric`, no `reset_timer`, and no sub-benchmark dimensions. The runner also refuses any `bench_*` function that declares `needs`, `fails`, `requires`, or type parameters.
-5. **Short defaults and thread-local counters.** `BenchConfig` defaults to 15 batches of 5 ms each, capped at `16,777,216` iterations per batch, rather than long independent epochs like `6 x 2s`. `std.perf.heap_allocs()` is also thread-local only, with no process-wide counter for multi-threaded benchmarks yet.
-
-One subtle quirk sits inside Blood's stats modules too. `std.perf.ratio_ci_95` returns `cur / prev`, so values above `1.0` mean slower, while `std.perf.stats` and `apps/bbench` return `baseline / candidate`, so values above `1.0` mean faster.
 
 ## Comparing `DecodeVarints` in Go, Rust, and Blood
 
