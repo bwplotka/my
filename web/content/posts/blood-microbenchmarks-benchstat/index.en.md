@@ -12,17 +12,17 @@ images:
 featuredImage: "/og-images/benchfmt-blood.png"
 ---
 
-> **TL;DR:** I built [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood), a pure-Blood Go [`benchfmt`](https://go.googlesource.com/proposal/+/master/design/14313-benchmark-format.md) writer, strict proposal 14313 validator, microbenchmark runner, and JSON converter for [`benchstat`](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat).
+> **TL;DR:** New hyped "blood" languages poped out, so we take it for a spin to learn more. Not a game changer, but fun ideas and improvement. 
 >
 > In this post, I compare the same `DecodeVarints` decoder and benchmark workflow across Go, Rust, and [Blood](https://github.com/anomalyco/blood), evaluate Blood's built-in `blood bench` and `bbench` tooling, and share what worked and what broke while writing my first Blood package.
 
-A month after building [`benchfmt.rs`](/2026/rust-microbenchmarks-benchstat/), a new systems language called [Blood](https://blood-lang.org) started flooding my feeds. Anomaly, the team behind OpenCode, published the first public release `v0.0.19` on December 22, 2026, led by Kit Langton. Four days later, on `v0.0.23`, the repo already sits past 12,400 stars, nearly 2,000 open issues, and roughly 590 open pull requests.
+It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **create them** so we should expect new stuff more often. I think there's value in those new SW rewrites we will see from now on. While unstable, distracting and not ideal for production use they often pack amazing ideas and innovations we can combine one day into a better tech in future.
 
-The pitch hits every nerve a Go and Rust systems engineer feels. Blood compiles to native code through LLVM and Clang, plus WebAssembly. The language promises compile-time memory safety with no garbage collector and no `'a` lifetime annotations, static typed effects, capability-gated packages, built-in property testing and finite-state model checking, and fast incremental checks across a claimed 3.6-million-line monorepo.
+That's why I got curious about a new systems language called [Blood](https://blood-lang.org) which started flooding my feeds. Anomaly, the team behind OpenCode, published the first public release `v0.0.19` on December 22, 2026, led by Kit Langton. Four days later, on `v0.0.23`, the repo already sits past 12,400 stars, nearly 2,000 open issues, and roughly 590 open pull requests. Things move quick.
 
-Before getting carried away, Blood's own `README.md` and `SECURITY.md` put a bright warning at the top. The language is early pre-alpha with no backward compatibility before 1.0, its ownership checker has known gaps that still accept some unsafe programs, and its bundled cryptography and TLS are unaudited.
+Blood compiles to native code through LLVM and Clang, plus WebAssembly. The language promises compile-time memory safety with no garbage collector and no `'a` lifetime annotations, static typed effects, capability-gated packages, built-in property testing and finite-state model checking, and fast incremental checks across a claimed 3.6-million-line monorepo.
 
-Still, I wanted to learn Blood on a real problem I actually care about. Just like I did for Rust, I asked whether we can get Go's [`benchstat`](/2024/go-microbenchmarks-benchstat/) workflow working cleanly for Blood, and compare Go, Rust, and Blood code side by side.
+Just like I did for Rust, I asked whether we can get Go's [`benchstat`](/2024/go-microbenchmarks-benchstat/) workflow working cleanly for Blood, and compare Go, Rust, and Blood code side by side.
 
 ## What Blood already ships for benchmarking
 
