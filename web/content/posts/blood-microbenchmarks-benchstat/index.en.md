@@ -260,7 +260,9 @@ Second, `bench_decode_varints` cannot declare `fails { VarintError }` to propaga
 
 ### Blood with `benchfmt.blood`
 
-Running [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) from `main()` removes both restrictions, adds `/key=value` names and Go-compatible flags, and skips any global allocator boilerplate because `std.perf` tracks allocations natively:
+To solve those limits and get Go's `benchstat` workflow working in Blood, I built [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood), a pure-Blood companion to [`benchfmt.rs`](https://github.com/bwplotka/benchfmt.rs) with zero external dependencies. It ships two pieces: a converter that turns existing `blood bench --json` and `bbench` reports into Go's [`benchfmt`](https://go.googlesource.com/proposal/+/master/design/14313-benchmark-format.md) format, and a `Suite` runner with Go-compatible flags such as `-bench`, `-benchtime`, `-count`, `-cpu`, and `-benchmem`, plus `/key=value` names, `reset_timer`, and `report_metric`.
+
+Unlike `blood bench`, which collapses per-batch allocation counters into one average in `Bencher.finish()` and hides allocation columns from its default terminal table, `Suite` runs independent calibrated epochs and prints per-epoch `B/op` and `allocs/op` directly. Running `Suite` from `main()` also lifts the `needs` and `fails` restrictions and skips any global allocator boilerplate because `std.perf` tracks allocations natively:
 
 ```rust
 pub fn main() fails { benchfmt.FormatError, std.sys.IoError, VarintError } {
