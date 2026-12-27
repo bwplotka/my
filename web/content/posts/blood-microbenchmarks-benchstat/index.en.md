@@ -126,7 +126,7 @@ pub fn decode_varints(src: &[u8], dst: &mut [u64]) -> Result<usize, VarintError>
 
 ### Blood
 
-Here is the same decoder in Blood `0.0.23`, type-checked with `blood check` and executed under `blood test --engine vm`. I tag Blood blocks with `rust` highlighting here because Hugo's highlighter predates Blood.
+Here is the same decoder in Blood `0.0.23`, type-checked with `blood check` and executed under `blood test --engine vm`.
 
 ```rust
 @derive(std.Eq, std.Show, Copy)
