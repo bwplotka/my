@@ -374,9 +374,7 @@ Decode/lang=blood-2    2.000 ± ∞ ¹     1.000 ± ∞ ¹  ~ (p=0.333 n=2) ²
 
 ## What about Blood vs Go vs Rust runtime numbers?
 
-To compare all three languages fairly on the same 24-core Intel Xeon 2.20GHz Linux workstation, I re-ran `DecodeVarints` and Prometheus Remote Write 2.0 `DecodeRemoteWrite` using the same fixtures from [`bwplotka/benchmarks`](https://github.com/bwplotka/benchmarks/tree/ba8a43d/benchmarks/rust-go-decode) with `-benchtime 2s -count 6 -cpu 2 -benchmem`. Go ran on `1.27.4` with `golang/snappy` and `vtprotobuf`. Rust ran on `1.99.1` with `benchfmt.rs`, `CountingAlloc`, `snap`, and `prost`.
-
-The host workstation only had an LLVM trunk Clang binary, which rejected Blood `0.0.23` IR because trunk expects `-i128:128` in the x86-64 DataLayout while Blood `0.0.23` emits the older DataLayout without it. To compile natively without touching host packages, I ran `blood build --release` inside an `ubuntu:24.04` container with `BLOOD_CC=clang-18` using Ubuntu Clang `18.1.3`, then executed the resulting binary directly on the host. For `DecodeRemoteWrite`, the Blood binary pairs Blood `0.0.23`'s first-party `snappy` and `proto` packages from [tag `v0.0.23`](https://github.com/anomalyco/blood/tree/v0.0.23) with a `proto.Reader` decoder matching `pkg/proto`'s generated codec shape, driven by [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood/commit/a81fe90) `Suite`. Before timing starts, it asserts exact parity against `testdata/manifest.json` for decoded varint count and sum, series, sample, histogram, exemplar, and symbol counts, and the `f64` value-bits XOR.
+I ran `DecodeVarints` and Prometheus Remote Write 2.0 `DecodeRemoteWrite` on the same 24-core Intel Xeon 2.20GHz Linux workstation using the [`bwplotka/benchmarks`](https://github.com/bwplotka/benchmarks/tree/ba8a43d/benchmarks/rust-go-decode) fixtures at `-benchtime 2s -count 6 -cpu 2 -benchmem`, asserting exact parity against `testdata/manifest.json` before timing. Go `1.27.4` used `golang/snappy` and `vtprotobuf`, Rust `1.99.1` used `benchfmt.rs`, `CountingAlloc`, `snap`, and `prost`, and Blood `0.0.23` used [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood/commit/a81fe90) with its first-party `snappy` and `proto` packages from [tag `v0.0.23`](https://github.com/anomalyco/blood/tree/v0.0.23). Because the host only had an LLVM trunk Clang that rejected Blood `0.0.23`'s x86-64 DataLayout, I ran `blood build --release` inside an `ubuntu:24.04` container with `BLOOD_CC=clang-18` using Ubuntu Clang `18.1.3`, then executed the native binary directly on the host.
 
 ```bash
 benchstat -col /lang go.txt rust.txt blood.txt
@@ -420,23 +418,42 @@ geomean                                                  ²                  -9.
 ² summaries must be >0 to compute geomean
 ```
 
-Four findings stand out:
+### Why was Blood faster than Rust on Remote Write?
 
-- **On a pure loop, Blood lands within 3% of Rust.** `DecodeVarints` ran at `5.037µ ± 1%` in Blood versus `4.891µ ± 3%` in Rust, `+2.99%` with `p=0.015`, and `44.67%` faster than Go `1.27.4` at `9.103µ ± 3%`, all with `0 B/op` and `0 allocs/op`. Go `1.27.4` was slightly slower on `DecodeVarints` than Go `1.26.8` in my [November post](/2026/rust-microbenchmarks-benchstat/) at `9.103µ` versus `8.536µ`, while `DecodeRemoteWrite` stayed flat.
-- **Adding `@overflow(wrap)` actually slowed `DecodeVarints` down.** Disassembling `decode_varints` from `blood build --release --symbols` shows LLVM already unrolled all nine continuation shifts and left no overflow traps in the hot loop. Marking a copy `@overflow(wrap)` changed inlining so it landed inside the benchmark closure and ran `+8.39%` slower:
+At first glance, that table makes Blood look faster than Rust. It is not.
+
+On the identical, zero-allocation `DecodeVarints` loop, both compile through LLVM `-O3` and Rust is slightly ahead at `4.891µ` versus `5.037µ`, meaning Blood is `+2.99%` slower with `p=0.015`. Rebuilding Blood with `BLOOD_CPU=generic` instead of its default `x86-64-v3` stayed within `0.16%` geomean, so CPU target defaults did not skew the table. Go `1.27.4` ran `DecodeVarints` slightly slower than Go `1.26.8` in my [November post](/2026/rust-microbenchmarks-benchstat/) at `9.103µ` versus `8.536µ`, while `DecodeRemoteWrite` stayed flat.
+
+Adding `@overflow(wrap)` to `decode_varints` did not help either. Disassembly shows LLVM already unrolled all nine continuation shifts and dropped the overflow traps in the default checked build, so `@overflow(wrap)` only shifted inlining into the benchmark closure and ran `+8.39%` slower:
+
+```text
+goos: linux
+goarch: amd64
+pkg: github.com/bwplotka/benchmarks/benchmarks/rust-go-decode
+cpu: Intel(R) Xeon(R) CPU @ 2.20GHz
+                             │   checked   │                wrap                │
+                             │   sec/op    │    sec/op     vs base              │
+DecodeVarints/samples=2000-2   5.037µ ± 1%   5.460µ ± 10%  +8.39% (p=0.002 n=6)
+```
+
+Instead, Blood's `~0.74 ms` lead on `DecodeRemoteWrite` at `2,000` series comes from four faster defaults in its runtime and first-party libraries:
+
+- **Built-in thread-local slab allocator.** Rust used its default `System` allocator backed by `glibc` `malloc` and `free`. Blood's [`std/rt/slab.blood`](https://github.com/anomalyco/blood/blob/v0.0.23/std/rt/slab.blood) and [`std/rt/buf.blood`](https://github.com/anomalyco/blood/blob/v0.0.23/std/rt/buf.blood) put 16 KiB per-thread slabs for 32- and 64-byte blocks plus a 15-class free-list cache in front of the host allocator. Disabling that cache with `BLOOD_RT_NOCACHE=1` across `6` epochs of `500ms` slowed `DecodeRemoteWrite` by `+16.95%`:
 
   ```text
   goos: linux
   goarch: amd64
   pkg: github.com/bwplotka/benchmarks/benchmarks/rust-go-decode
   cpu: Intel(R) Xeon(R) CPU @ 2.20GHz
-                               │   checked   │                wrap                │
-                               │   sec/op    │    sec/op     vs base              │
-  DecodeVarints/samples=2000-2   5.037µ ± 1%   5.460µ ± 10%  +8.39% (p=0.002 n=6)
+                                          │     on      │                off                 │
+                                          │   sec/op    │   sec/op     vs base               │
+  DecodeRemoteWrite/proto=v2/samples=2000   1.337m ± 5%   1.564m ± 3%  +16.95% (p=0.002 n=6)
   ```
 
-- **Blood beats Go and Rust on `DecodeRemoteWrite` because of library and string-layout choices, not magic codegen.** At `2,000` series, Blood hit `1.282m ± 1%`, which is `47.52%` faster than Go and `36.60%` faster than Rust, with `7.526k allocs/op` compared to `19.297k` in Go and `16.490k` in Rust. Two design details explain that drop. First, Blood's `pkg/proto` `read_packed_varint_bulk` calls `count_varints` and `out.reserve(count)` before decoding with 16-byte SIMD MaskedVByte, avoiding the per-element `Vec::push` growth that dominated `prost` in my November profile. Second, Blood's `str` stores up to 23 bytes inline, covering `2,165` of `2,869` symbols in `rw2_2000.snappy` and `365` of `529` in `rw2_200.snappy` with zero heap allocations. Blood's `1.773Mi B/op` sits between Go's `1.568Mi` and Rust's `2.053Mi`, and running `1000x` under `/usr/bin/time -v` confirmed `1.33s` total CPU and `3,500 KiB` peak RSS.
-- **CPU target defaults did not skew the table.** Blood compiles for `x86-64-v3` by default, while Go and Rust target baseline `x86-64`. Rebuilding Blood with `BLOOD_CPU=generic` stayed within `0.16%` geomean across all three benchmarks, at `5.038µ`, `127.5µ`, and `1.267m`.
+  Swapping Rust to `mimalloc` or `jemalloc` gives the same win.
+- **SIMD Snappy decompression.** Blood's [`pkg/snappy/raw.blood`](https://github.com/anomalyco/blood/blob/v0.0.23/pkg/snappy/raw.blood) uses `u8x16` and `u8x32` SIMD copies with overlap swizzle tables and decompresses `rw2_2000.snappy` in `0.094 ms/op` with `1` allocation. Pure-Rust `snap` took about `0.18 ms/op` in my November profile, and Go's assembly `golang/snappy` took about `0.12 ms/op`.
+- **23-byte inline strings.** Blood's 24-byte `str` stores up to 23 bytes inline without touching the heap. In `rw2_2000.snappy`, `2,165` of `2,869` symbols fit inline, so decoding and UTF-8-validating every symbol took only `715` allocations and `0.101 ms/op`. Rust's `prost` allocates a heap `String` for every non-empty symbol.
+- **Pre-reserved SIMD packed varints.** Blood's [`pkg/proto/reader/packed_varint.blood`](https://github.com/anomalyco/blood/blob/v0.0.23/pkg/proto/reader/packed_varint.blood) counts varints, calls `out.reserve(count)`, and decodes with 16-byte SIMD MaskedVByte. In my November profile, `prost` pushed packed `labels_refs` one `u32` at a time, spending `18.7%` of CPU in `RawVecInner::grow_amortized`. Combined with inline `str`, Blood cuts allocations from `16.490k` to `7.526k allocs/op`, with `1.773Mi B/op` sitting between Go's `1.568Mi` and Rust's `2.053Mi`. Running `1000x` under `/usr/bin/time -v` confirmed `1.33s` total CPU and `3,500 KiB` peak RSS.
 
 ## First impressions from writing a real Blood package
 
