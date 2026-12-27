@@ -455,6 +455,76 @@ Instead, Blood's `~0.74 ms` lead on `DecodeRemoteWrite` at `2,000` series comes 
 - **23-byte inline strings.** Blood's 24-byte `str` stores up to 23 bytes inline without touching the heap. In `rw2_2000.snappy`, `2,165` of `2,869` symbols fit inline, so decoding and UTF-8-validating every symbol took only `715` allocations and `0.101 ms/op`. Rust's `prost` allocates a heap `String` for every non-empty symbol.
 - **Pre-reserved SIMD packed varints.** Blood's [`pkg/proto/reader/packed_varint.blood`](https://github.com/anomalyco/blood/blob/v0.0.23/pkg/proto/reader/packed_varint.blood) counts varints, calls `out.reserve(count)`, and decodes with 16-byte SIMD MaskedVByte. In my November profile, `prost` pushed packed `labels_refs` one `u32` at a time, spending `18.7%` of CPU in `RawVecInner::grow_amortized`. Combined with inline `str`, Blood cuts allocations from `16.490k` to `7.526k allocs/op`, with `1.773Mi B/op` sitting between Go's `1.568Mi` and Rust's `2.053Mi`. Running `1000x` under `/usr/bin/time -v` confirmed `1.33s` total CPU and `3,500 KiB` peak RSS.
 
+### Bonus: hand-decoding Remote Write 2.0 in Rust vs Blood
+
+To verify that library defaults explain the gap, I removed `snap`, `pkg/snappy`, `prost`, and `pkg/proto` and wrote the exact same scalar Protobuf wire decoder by hand in both languages. The scratch harnesses came out to `517` lines of Rust, including both string modes below, and `440` lines of Blood, with no dependencies beyond `benchfmt`. Both read the pre-decompressed `rw2_200.pb` and `rw2_2000.pb` fixtures, run the same `count_varints` plus `reserve` loop for packed fields, validate UTF-8, and assert the same `manifest.json` counts and `f64` XOR before timing at `-benchtime 2s -count 6 -cpu 2 -benchmem`.
+
+First, here is the identical owned-string contract comparing Rust on `glibc`, default Blood, and Blood with `BLOOD_RT_NOCACHE=1`:
+
+```bash
+benchstat -col /lang -filter '-.unit:B/s' hand_rust.txt hand_blood.txt hand_blood_nocache.txt
+```
+
+```text
+goos: linux
+goarch: amd64
+pkg: github.com/bwplotka/benchmarks/benchmarks/rust-go-decode
+cpu: Intel(R) Xeon(R) CPU @ 2.20GHz
+                                     │     rust     │               blood               │           blood-nocache            │
+                                     │    sec/op    │   sec/op     vs base              │   sec/op     vs base               │
+DecodeRemoteWriteHand/samples=200-2    156.7µ ± 38%   166.4µ ± 2%       ~ (p=0.065 n=6)   201.4µ ± 1%        ~ (p=0.065 n=6)
+DecodeRemoteWriteHand/samples=2000-2   1.625m ±  5%   1.662m ± 7%       ~ (p=0.132 n=6)   1.911m ± 5%  +17.60% (p=0.002 n=6)
+geomean                                504.6µ         526.0µ       +4.22%                 620.3µ       +22.93%
+
+                                     │     rust     │               blood                │           blood-nocache            │
+                                     │     B/op     │     B/op      vs base              │     B/op      vs base              │
+DecodeRemoteWriteHand/samples=200-2    195.6Ki ± 0%   210.4Ki ± 0%  +7.56% (p=0.002 n=6)   210.4Ki ± 0%  +7.56% (p=0.002 n=6)
+DecodeRemoteWriteHand/samples=2000-2   1.418Mi ± 0%   1.534Mi ± 0%  +8.19% (p=0.002 n=6)   1.534Mi ± 0%  +8.19% (p=0.002 n=6)
+geomean                                532.9Ki        574.8Ki       +7.88%                 574.8Ki       +7.88%
+
+                                     │    rust     │               blood                │           blood-nocache            │
+                                     │  allocs/op  │  allocs/op   vs base               │  allocs/op   vs base               │
+DecodeRemoteWriteHand/samples=200-2    1224.0 ± 0%    860.0 ± 0%  -29.74% (p=0.002 n=6)    860.0 ± 0%  -29.74% (p=0.002 n=6)
+DecodeRemoteWriteHand/samples=2000-2   9.689k ± 0%   7.525k ± 0%  -22.33% (p=0.002 n=6)   7.525k ± 0%  -22.33% (p=0.002 n=6)
+geomean                                3.444k        2.544k       -26.13%                 2.544k       -26.13%
+```
+
+Once the libraries match, Blood's lead disappears. Even with its slab cache and 23-byte inline `str` cutting allocations by `22.33%` at `2,000` series, Blood at `1.662m` is statistically tied with Rust at `1.625m` with `p=0.132`. Disabling Blood's slab cache puts both on host `glibc` and drops Blood to `1.911m`, `+17.60%` slower than Rust with `p=0.002`.
+
+One `samples=200` Rust epoch hit a transient host spike, leaving a `± 38%` spread, so `samples=2000` is the cleaner signal. Comparing back to the library run confirms both halves of the story: replacing `prost` dropped Rust from `2.022m` and `16.490k allocs/op` to `1.625m` and `9.689k allocs/op`, while dropping `pkg/proto`'s SIMD MaskedVByte slowed Blood from roughly `1.19m` without Snappy to `1.662m`.
+
+Second, Rust's lifetimes let the same decoder borrow `symbols` straight from the input buffer as `Vec<&'a str>` after `std::str::from_utf8` with zero string allocations, cutting `2,000` series to `1.176m`, `29.27%` faster than Blood's default hand decoder:
+
+```bash
+benchstat -col /lang -filter '-.unit:B/s' hand_blood.txt hand_rust_borrowed.txt
+```
+
+```text
+goos: linux
+goarch: amd64
+pkg: github.com/bwplotka/benchmarks/benchmarks/rust-go-decode
+cpu: Intel(R) Xeon(R) CPU @ 2.20GHz
+                                     │    blood    │           rust-borrowed            │
+                                     │   sec/op    │   sec/op     vs base               │
+DecodeRemoteWriteHand/samples=200-2    166.4µ ± 2%   127.6µ ± 7%  -23.32% (p=0.002 n=6)
+DecodeRemoteWriteHand/samples=2000-2   1.662m ± 7%   1.176m ± 4%  -29.27% (p=0.002 n=6)
+geomean                                526.0µ        387.3µ       -26.36%
+
+                                     │    blood     │            rust-borrowed            │
+                                     │     B/op     │     B/op      vs base               │
+DecodeRemoteWriteHand/samples=200-2    210.4Ki ± 0%   161.9Ki ± 0%  -23.07% (p=0.002 n=6)
+DecodeRemoteWriteHand/samples=2000-2   1.534Mi ± 0%   1.288Mi ± 0%  -16.00% (p=0.002 n=6)
+geomean                                574.8Ki        462.1Ki       -19.61%
+
+                                     │    blood    │           rust-borrowed            │
+                                     │  allocs/op  │  allocs/op   vs base               │
+DecodeRemoteWriteHand/samples=200-2     860.0 ± 0%    696.0 ± 0%  -19.07% (p=0.002 n=6)
+DecodeRemoteWriteHand/samples=2000-2   7.525k ± 0%   6.821k ± 0%   -9.36% (p=0.002 n=6)
+geomean                                2.544k        2.179k       -14.35%
+```
+
+Blood cannot write that zero-copy `Vec<view str>` variant yet because it has no way to validate UTF-8 bytes into a `view str` without copying, tracked in [issue #464](https://github.com/anomalyco/blood/issues/464). The takeaway is simple: Blood's standard runtime and first-party packages ship impressively fast defaults, while Rust gives you slightly tighter raw codegen plus lifetime-backed zero-copy when you need to push further.
+
 ## First impressions from writing a real Blood package
 
 `benchfmt.blood` ended up at 1,858 lines of Blood across four source files plus 367 lines of tests, passing `blood check`, `blood lint` with zero findings, and the Linux CI job in [run 51940292344](https://github.com/bwplotka/benchfmt.blood/actions/runs/51940292344) on `ubuntu-latest` with Clang 18 and all 19 native tests passing.
