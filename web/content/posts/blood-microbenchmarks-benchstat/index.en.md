@@ -22,7 +22,7 @@ That's why I got curious about a new systems language called [Blood](https://blo
 
 Blood compiles to native code through LLVM and Clang, plus WebAssembly. The language promises compile-time memory safety with no garbage collector and no `'a` lifetime annotations. It has static typed effects, capability-gated packages, built-in property testing, finite-state model checking, and fast incremental checks across a claimed 3.6-million-line monorepo.
 
-Just like I did for Rust, I asked whether we can get Go's [`benchstat`](/2024/go-microbenchmarks-benchstat/) workflow working cleanly for Blood, and compare Go, Rust, and Blood code side by side.
+Just like I did for Rust, I asked whether we can get Go's [`benchstat`](/2024/go-microbenchmarks-benchstat/) workflow working cleanly for Blood, and compare Go, Rust, and Blood code (and its performance) side by side! 💪
 
 ## What Blood already ships for benchmarking
 
