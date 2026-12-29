@@ -16,7 +16,7 @@ featuredImage: "/og-images/benchfmt-blood.png"
 >
 > In this post, I compare the same `DecodeVarints` decoder and benchmark workflow across Go, Rust, and [Blood](https://github.com/anomalyco/blood), evaluate Blood's built-in `blood bench` and `bbench` tooling, and share what worked and what broke while writing my first Blood package.
 
-It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **create them** so we should expect new stuff more often. I think there's value in those new SW rewrites we will see from now on. While unstable, distracting and not ideal for production use, they often pack amazing ideas and innovations we can combine one day into a better tech in future.
+It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **create them** so we should expect new stuff more often. It might be scary to see most of the SW being rewritten (often without a good reason 🙃), but I think there's some value. While unstable, distracting and not ideal for production use, rewritten SW often pack amazing ideas and innovations we can combine one day into a better tech in future.
 
 That's why I got curious about a new systems language called [Blood](https://blood-lang.org) which started flooding my feeds. Anomaly, the team behind OpenCode, published the first public release `v0.0.19` on December 22, 2026, led by Kit Langton. Four days later, on `v0.0.23`, the repo already sits past 12,400 stars, nearly 2,000 open issues, and roughly 590 open pull requests. Things move quick.
 
