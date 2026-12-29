@@ -12,9 +12,9 @@ images:
 featuredImage: "/og-images/benchfmt-blood.png"
 ---
 
-> **TL;DR:** A new [Blood](https://github.com/anomalyco/blood) language was published recently, so we take it for a spin to learn more. It's not a game changer, but it has some fun ideas and innovations to learn from. 
+> **TL;DR:** I took [Blood](https://github.com/anomalyco/blood), a new GC-free systems language without Rust-style lifetime annotations, for a spin against Go and Rust. I compare `DecodeVarints` and Prometheus Remote Write 2.0 decoding side by side, plus first impressions from writing [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) for `benchstat`.
 >
-> In this post, I compare the same `DecodeVarints` decoder and benchmark workflow across Go, Rust, and [Blood](https://github.com/anomalyco/blood), evaluate Blood's built-in `blood bench` and `bbench` tooling, and share what worked and what broke while writing my first Blood package.
+> Blood is not ready for production, yet it packs sharp ideas like typed `fails`, `provide` effects, and built-in allocation counters. Its default Remote Write decode also [beat Rust at first](#why-did-blood-beat-rust-on-remote-write), mostly thanks to faster runtime and library defaults rather than faster codegen.
 
 It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **create them** so we should expect new stuff more often. It might be scary to see most of the SW being rewritten (often without a good reason 🙃), but I think there's some value. While unstable, distracting and not ideal for production use, rewritten SW often pack amazing ideas and innovations we can combine one day into a better tech in future.
 
