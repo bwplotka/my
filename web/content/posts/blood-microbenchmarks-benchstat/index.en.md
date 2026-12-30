@@ -189,7 +189,7 @@ Honestly, except that loop, implicit return and that eye bleeding snake case for
   - Capturing closures are second-class, so you cannot store them in structs or `Vec`. No `Vec.iter()` or `Map.iter()` yet, only `for` and `for_each`.
   - `let r = rows[i]` holds an active view that blocks writing `rows` until `r`'s last use. Multi-input return views can need a `from { a, b }` hint.
   - Non-copy elements cannot move out of `v[i]` without `Vec.take` or `Vec.replace`, and there is no hidden refcounting without `linear` `Shared<T>`.
-- **Explicit conversions and checked release math.** Blood replaces Rust's `as` with `.to_u64()` and keeps overflow and shift checks on in `--release`. Method chains read cleanly, though integer `.to_*()` calls still wrap silently. Checked release math is a great default, and LLVM dropped the checks here anyway.
+- **Explicit conversions and checked release math.** Blood replaces Rust's `as` with `.to_u64()`, though integer `.to_*()` calls still wrap silently. For arithmetic, Rust checks integer overflow in debug mode and silently wraps in `--release`, while Go always wraps. Blood keeps overflow and shift-count checks enabled even in `--release` builds and traps on overflow, unless you opt out with `@overflow(wrap)` or `.wrapping_add`. Keeping those checks on in release builds is a great safety default, and LLVM removed them in `DecodeVarints` anyway.
 
 ## Runtime performance: Go vs Rust vs Blood
 
