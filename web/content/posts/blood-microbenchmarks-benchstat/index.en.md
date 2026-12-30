@@ -279,7 +279,7 @@ So on `DecodeRemoteWrite`, Blood's `~0.74 ms` lead at `2,000` series comes from 
 
 ### Experiment: hand-decoded Remote Write 2.0
 
-Next, I dropped Snappy, `prost`, and `pkg/proto` and wrote the same scalar Protobuf decoder by hand: `517` lines of Rust for both string modes below, and `440` lines of Blood. Both read pre-decompressed `rw2_200.pb` and `rw2_2000.pb`, count and reserve packed fields, validate UTF-8, and assert `manifest.json` parity at `-benchtime 2s -count 6 -cpu 2 -benchmem`.
+On the Rust side, `prost` is known to have a [memory issue that it cannot remove due to API compatibility](https://github.com/tokio-rs/prost/issues/1469#issuecomment-7986710895): keeping public `Vec<T>` and `String` fields drops inner allocations on `clear()` instead of reusing them. To remove library differences cleanly, I dropped Snappy, `prost`, and `pkg/proto` and wrote the same scalar Protobuf decoder by hand: `517` lines of Rust for both string modes below, and `440` lines of Blood. Both read pre-decompressed `rw2_200.pb` and `rw2_2000.pb`, count and reserve packed fields, validate UTF-8, and assert `manifest.json` parity at `-benchtime 2s -count 6 -cpu 2 -benchmem`.
 
 Owned strings, Rust on `glibc` vs default Blood vs `BLOOD_RT_NOCACHE=1`:
 
