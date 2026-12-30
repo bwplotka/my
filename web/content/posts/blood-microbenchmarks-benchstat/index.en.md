@@ -156,6 +156,7 @@ pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError }
         let x: u64 = (b & 0x7f).to_u64()
         let shift: u64 = 7
         // Infinite loop until break, like Rust's loop and Go's bare `for`.
+        // (why two things doing same job, why not bare 'while'?)
         loop {
             if i >= src_len {
                 fail .UnexpectedEof
