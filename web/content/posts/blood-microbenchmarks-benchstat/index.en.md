@@ -28,7 +28,7 @@ Blood compiles to native code through LLVM and Clang, and it can also target Web
 </video>
 {{< /raw >}}
 
-Just like I did for Rust, I wanted to compare Go, Rust, and Blood code and performance side by side, reusing Go's [`benchstat`](/2024/go-microbenchmarks-benchstat/) workflow for the numbers! 💪
+Just like I did for [Rust](/2026/rust-microbenchmarks-benchstat/), I wanted to compare Go, Rust, and Blood code and performance side by side, reusing Go's [`benchstat`](/2024/go-microbenchmarks-benchstat/) workflow for the numbers! 💪
 
 ## Comparing code: Go vs Rust vs Blood
 
