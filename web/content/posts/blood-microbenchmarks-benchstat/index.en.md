@@ -193,6 +193,8 @@ Honestly, except that loop, implicit return and that eye bleeding snake case for
 
 ## Runtime performance: Go vs Rust vs Blood
 
+Ok, so readability aside, let's look on performance. After all the marketing was strong, so can Blood beat Rust?
+
 I ran `DecodeVarints` and Prometheus Remote Write 2.0 `DecodeRemoteWrite` on a 24-core Intel Xeon 2.20GHz Linux host using [`bwplotka/benchmarks`](https://github.com/bwplotka/benchmarks/tree/ba8a43d/benchmarks/rust-go-decode) at `-benchtime 2s -count 6 -cpu 2 -benchmem`, verifying `testdata/manifest.json` parity first. Go `1.27.4` used `golang/snappy` and `vtprotobuf`; Rust `1.99.1` used `benchfmt.rs`, `snap`, and `prost`; Blood `0.0.23` used [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood/commit/a81fe90) and first-party `snappy` and `proto` from [`v0.0.23`](https://github.com/anomalyco/blood/tree/v0.0.23). Blood compiled in `ubuntu:24.04` with Clang `18.1.3` because the host's LLVM trunk rejected its x86-64 DataLayout, then ran natively.
 
 ```bash
