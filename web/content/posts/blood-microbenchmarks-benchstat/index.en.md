@@ -123,6 +123,7 @@ pub fn decode_varints(src: &[u8], dst: &mut [u64]) -> Result<usize, VarintError>
 Same decoder in Blood `0.0.23`, checked with `blood check` and run under `blood test --engine vm`.
 
 ```rust
+// Generates Eq, Show (formatting), and Copy impls, like Rust's #[derive].
 @derive(std.Eq, std.Show, Copy)
 pub enum VarintError {
     DstTooSmall,
@@ -130,12 +131,17 @@ pub enum VarintError {
     Overflow,
 }
 
+// [u8] is a byte slice, borrowed read-only by default (like Rust's &[u8]).
+// mut borrows dst exclusively; fails lists checked errors instead of Result.
 pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError } {
+    // Locals are mutable by default (no let mut), and semicolons are omitted.
     let n: u64 = 0
     let i: u64 = 0
     let src_len = src.len()
+    // Condition loop, like Rust's while and Go's `for cond`.
     while i < src_len {
         if n >= dst.len() {
+            // Leading dot infers VarintError from the fails clause.
             fail .DstTooSmall
         }
         let b = src[i]
@@ -147,6 +153,7 @@ pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError }
         }
         let x: u64 = (b & 0x7f).to_u64()
         let shift: u64 = 7
+        // Infinite loop until break, like Rust's loop and Go's bare `for`.
         loop {
             if i >= src_len {
                 fail .UnexpectedEof
@@ -165,6 +172,7 @@ pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError }
         dst[n] = x
         n += 1
     }
+    // Implicit return of the final expression, no `return` keyword (like Rust).
     n
 }
 ```
