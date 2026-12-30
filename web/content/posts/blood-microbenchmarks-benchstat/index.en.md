@@ -241,9 +241,11 @@ geomean                                                  ²                  -9.
 
 ### Why did Blood beat Rust on Remote Write?
 
-At first glance, Blood looks faster than Rust. It is not.
+Out of the box, Blood really **is** faster here: `1.282m` vs Rust's `2.022m` on `DecodeRemoteWrite` at `2,000` series (`36.60%` faster, with less than half the allocations).
 
-On `DecodeVarints`, both use LLVM `-O3` and Rust leads at `4.891µ` vs `5.037µ`, putting Blood `+2.99%` behind with `p=0.015`. `BLOOD_CPU=generic` stayed within `0.16%` geomean of the default `x86-64-v3`.
+The real question is **why**. Does Blood's compiler generate faster machine code than Rust's, or does Blood simply ship faster default libraries and a faster allocator? If the gap comes from defaults, you can tune Rust to catch up.
+
+On the identical `DecodeVarints` loop (no Protobuf or Snappy libraries involved), both languages compile through LLVM `-O3` and Rust is slightly ahead at `4.891µ` vs `5.037µ`, putting Blood `+2.99%` behind with `p=0.015`. Rebuilding Blood with `BLOOD_CPU=generic` instead of its default `x86-64-v3` stayed within `0.16%` geomean, so CPU target flags did not skew the table.
 
 Adding `@overflow(wrap)` ran `+8.39%` slower. LLVM already dropped the overflow traps in the checked build, so wrapping only shifted inlining:
 
@@ -257,7 +259,7 @@ cpu: Intel(R) Xeon(R) CPU @ 2.20GHz
 DecodeVarints/samples=2000-2   5.037µ ± 1%   5.460µ ± 10%  +8.39% (p=0.002 n=6)
 ```
 
-Blood's `~0.74 ms` Remote Write lead at `2,000` series comes from four faster defaults:
+So on `DecodeRemoteWrite`, Blood's `~0.74 ms` lead at `2,000` series comes from four faster runtime and library defaults you can match by tuning Rust, not faster compiler codegen:
 
 - **Per-thread slab allocator.** Rust used `glibc` `malloc`. Blood's [`slab.blood`](https://github.com/anomalyco/blood/blob/v0.0.23/std/rt/slab.blood) and [`buf.blood`](https://github.com/anomalyco/blood/blob/v0.0.23/std/rt/buf.blood) front `malloc` with 16 KiB slabs and a 15-class free list. `BLOOD_RT_NOCACHE=1` across `6` epochs of `500ms` slowed Blood `+16.95%`; `mimalloc` or `jemalloc` gives Rust the same win:
 
