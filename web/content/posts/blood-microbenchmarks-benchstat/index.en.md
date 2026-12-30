@@ -16,9 +16,9 @@ featuredImage: "/og-images/benchfmt-blood.png"
 >
 > Blood is not ready for production, yet it packs sharp ideas like typed `fails`, `provide` effects, and built-in allocation counters. Its default Remote Write decode [beat Rust out of the box](#why-did-blood-beat-rust-on-protobuf-decoding), not because Blood's compiler generates faster machine code, but because it is newer and carries no legacy standard library or API compatibility debt yet. That matches [Ray Myers' take on Blood vs `ripgrep`](https://www.linkedin.com/feed/update/urn:li:activity:7543713835312959489/): you can match those wins in Rust, which raises the bigger question of whether we still need such strong compatibility guarantees in the AI era.
 
-It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **[create them](https://x.com/deedydas/status/2133975876870234409)** so we should expect new stuff more often. Yes, it might be scary to see most of the SW being rewritten (often without a good reason 🙃), but I think there's a lot of value. While unstable, distracting and not ideal for production use, rewritten SW often pack amazing ideas and innovations we can combine one day into a better tech in future.
+It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **[create them](https://x.com/deedydas/status/2133975876870234409)** so we should expect new stuff more often. Yes, it might be scary to see most of the SW being rewritten (often without a good reason 🙃), but I think there's a lot of value. While unstable, distracting, and not ideal for production use, rewritten SW often packs amazing ideas and innovations we can combine one day into better tech in the future.
 
-That's why I got curious about a new systems language called [Blood](https://blood-lang.org) which started flooding my feeds. [Anomaly](https://anoma.ly), the team behind [OpenCode](https://opencode.ai), published the first public pre-alpha release `v0.0.19` on December 22, 2026, led by Kit Langton. A week later, the repo already sits past 21,300 stars, nearly 3,400 open issues, and around 270 open pull requests. Things move quick.
+That's why I got curious about a new systems language called [Blood](https://blood-lang.org), which started flooding my feeds. [Anomaly](https://anoma.ly), the team behind [OpenCode](https://opencode.ai), published the first public pre-alpha release `v0.0.19` on December 22, 2026, led by Kit Langton. A week later, the repo already sits past 21,300 stars, nearly 3,400 open issues, and around 270 open pull requests. Things move quickly.
 
 Blood compiles to native code through LLVM and Clang, and it can also target WebAssembly. The language promises compile-time memory safety with no GC and no explicit [Rust-style lifetime annotations](https://doc.rust-lang.org/book/ch10-03-lifetime-syntax.html) like `'a`. It includes typed effects, capability-gated packages, property testing, model checking, and fast incremental checks across a claimed 3.6-million-line monorepo. Their launch also leaned into slick marketing, starting with the promo video from Kit Langton's [announcement post on X](https://x.com/kitlangton/status/2135472599459320165):
 
@@ -122,7 +122,7 @@ pub fn decode_varints(src: &[u8], dst: &mut [u64]) -> Result<usize, VarintError>
 
 Let's now look at the same decoder in Blood `0.0.23`, checked with `blood check` and run under `blood test --engine vm`.
 
-Added small commentary for some interesting new logic in the language.
+I added short comments on some interesting new parts of the language.
 
 ```rust
 // Generates Eq, Show (formatting), and Copy impls, like Rust's #[derive].
@@ -156,7 +156,7 @@ pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError }
         let x: u64 = (b & 0x7f).to_u64()
         let shift: u64 = 7
         // Infinite loop until break, like Rust's loop and Go's bare `for`.
-        // (why two things doing same job, why not bare 'while'?)
+        // (why have two things doing the same job instead of a bare 'while'?)
         loop {
             if i >= src_len {
                 fail .UnexpectedEof
@@ -175,25 +175,25 @@ pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError }
         dst[n] = x
         n += 1
     }
-    // Implicit return of the final expression, no `return` keyword (like Rust or Go).
+    // Implicit return of the final expression, no `return` keyword (like Rust, unlike Go).
     n
 }
 ```
 
-Honestly, except that `loop` vs `while` duplication, implicit return and that eye bleeding snake case for functions (I spent too much time with Go), Blood reads quite well! It sort of reads like a calmer middle ground between Go and Rust:
+Honestly, except for that `loop` vs `while` duplication, implicit returns, and that eye-bleeding snake case for functions (I spent too much time with Go), Blood reads quite well! It sort of reads like a calmer middle ground between Go and Rust:
 
-- **No `let mut` or semicolons.** Locals are mutable by default, while parameter modes stay explicit at signatures and call sites: `src: [u8]` borrows for read, `mut dst: Vec<u64>` borrows exclusively, and `move` transfers ownership. I like call-site `mut` and `move` because mutation jumps out in review. I also don't mind mutable-by-default locals - we don't have that choice in Go anyway (: 
-- **Typed `fails` clauses.** Functions declare exact errors like `fails { VarintError }` and exit with `fail .DstTooSmall`. Unlike Go's `error`, the compiler requires `?` propagation or exhaustive `try { ... } catch { ... }`, rejecting missing branches with `unhandled_failure` and dead arms with `unreachable_catch_arm`. An interesting way to cut `if err != nil` noise and Rust wrapper enums, though large APIs must avoid checked-exception sprawl.
+- **No `let mut` or semicolons.** Locals are mutable by default, while parameter modes stay explicit at signatures and call sites: `src: [u8]` borrows for read, `mut dst: Vec<u64>` borrows exclusively, and `move` transfers ownership. I like call-site `mut` and `move` because mutation jumps out in review. I also don't mind mutable-by-default locals - we don't have that choice in Go anyway (:
+- **Typed `fails` clauses.** Functions declare exact errors like `fails { VarintError }` and exit with `fail .DstTooSmall`. Unlike Go's `error`, the compiler requires `?` propagation or exhaustive `try { ... } catch { ... }`, rejecting missing branches with `unhandled_failure` and dead arms with `unreachable_catch_arm`. It's an interesting way to cut `if err != nil` noise and Rust wrapper enums, though large APIs must avoid checked-exception sprawl.
 - **No `&` or `'a` lifetimes.** The compiler tracks borrow origins instead, with four trade-offs:
   - `Vec.get`, `Map.get`, and `Map.keys` clone by default; zero-copy reads need `get_view`, `keys_view()`, or `view_of()`.
-  - Capturing closures are second-class, so you cannot store them in structs or `Vec`. No `Vec.iter()` or `Map.iter()` yet, only `for` and `for_each`.
-  - `let r = rows[i]` holds an active view that blocks writing `rows` until `r`'s last use. Multi-input return views can need a `from { a, b }` hint.
+  - Capturing closures are second-class, so you cannot store them in structs or `Vec`. There is no `Vec.iter()` or `Map.iter()` yet, only `for` and `for_each`.
+  - `let r = rows[i]` holds an active view that blocks writing to `rows` until `r`'s last use. Multi-input return views can need a `from { a, b }` hint.
   - Non-copy elements cannot move out of `v[i]` without `Vec.take` or `Vec.replace`, and there is no hidden refcounting without `linear` `Shared<T>`.
 - **Explicit conversions and checked release math.** Blood replaces Rust's `as` with `.to_u64()`, though integer `.to_*()` calls still wrap silently. For arithmetic, Rust checks integer overflow in debug mode and silently wraps in `--release`, while Go always wraps. Blood keeps overflow and shift-count checks enabled even in `--release` builds and traps on overflow, unless you opt out with `@overflow(wrap)` or `.wrapping_add`. Keeping those checks on in release builds is a great safety default, and LLVM removed them in `DecodeVarints` anyway.
 
 ## Runtime performance: Go vs Rust vs Blood
 
-Ok, so readability aside, let's look on performance. After all the marketing was strong, so can Blood beat Rust?
+OK, readability aside, let's look at performance. After all, the marketing was strong, so can Blood beat Rust?
 
 I ran `DecodeVarints` and Prometheus Remote Write 2.0 `DecodeRemoteWrite` on a 24-core Intel Xeon 2.20GHz Linux host using [`bwplotka/benchmarks`](https://github.com/bwplotka/benchmarks/tree/ba8a43d/benchmarks/rust-go-decode) at `-benchtime 2s -count 6 -cpu 2 -benchmem`, verifying `testdata/manifest.json` parity first. Go `1.27.4` used `golang/snappy` and `vtprotobuf`; Rust `1.99.1` used `benchfmt.rs`, `snap`, and `prost`; Blood `0.0.23` used [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood/commit/a81fe90) and first-party `snappy` and `proto` from [`v0.0.23`](https://github.com/anomalyco/blood/tree/v0.0.23). Blood compiled in `ubuntu:24.04` with Clang `18.1.3` because the host's LLVM trunk rejected its x86-64 DataLayout, then ran natively.
 
@@ -241,11 +241,11 @@ geomean                                                  ²                  -9.
 
 ### Why did Blood beat Rust on protobuf decoding?
 
-Out of the box, Blood really **is** faster here: `1.282m` vs Rust's `2.022m` on `DecodeRemoteWrite` at `2,000` series (`36.60%` faster, with less than half the allocations). But the real gem lies if we deep on **why** and it proves **that the only super power of Blood is that.. it's newer (:**. 
+Out of the box, Blood really **is** faster here: `1.282m` vs Rust's `2.022m` on `DecodeRemoteWrite` at `2,000` series (`36.60%` faster, with less than half the allocations). But the real gem comes when we dig into **why**, and it proves **that the only superpower of Blood is that... it's newer (:**.
 
-> Essentially, there's nothing special in Blood's compiler that generate more efficient machine code than Rust's, Blood simply does not have a tech debt in standard libraries (yet).
+> Essentially, there's nothing special in Blood's compiler that generates more efficient machine code than Rust's. Blood simply does not have tech debt in its standard libraries (yet).
 > 
-> It's an interesting observation. Simply "rewriting" software often exposes problems that can be "simply" solved on older software IF we are willing to break compatibility. Which brings us to the question -- **with AI do we need such a strong compatibility guarantees?**
+> It's an interesting observation. Simply "rewriting" software often exposes problems that can be "simply" solved in older software IF we are willing to break compatibility. That brings us to the question: **with AI, do we need such strong compatibility guarantees?**
 
 Let's prove the above. On the identical `DecodeVarints` loop (no Protobuf or Snappy libraries involved), both languages compile through LLVM `-O3` and Rust is slightly ahead at `4.891µ` vs `5.037µ`, putting Blood `+2.99%` behind with `p=0.015`. Rebuilding Blood with `BLOOD_CPU=generic` instead of its default `x86-64-v3` stayed within `0.16%` geomean, so CPU target flags did not skew the table.
 
@@ -283,7 +283,7 @@ So on `DecodeRemoteWrite`, Blood's `~0.74 ms` lead at `2,000` series comes from 
 
 On the Rust side, `prost` is known to have a [memory issue that it cannot remove due to API compatibility](https://github.com/tokio-rs/prost/issues/1469#issuecomment-7986710895): keeping public `Vec<T>` and `String` fields drops inner allocations on `clear()` instead of reusing them.
 
-As a result, it's a common knowledge (e.g. we do this in `prometheus.rs` project) to AI-type decoding code than generating (😱). Let's drop Snappy, `prost`, and Blood's `pkg/proto`, and write the same scalar Protobuf decoder by hand: `517` lines of Rust for both string modes below, and `440` lines of Blood. Both read pre-decompressed `rw2_200.pb` and `rw2_2000.pb`, count and reserve packed fields, validate UTF-8, and assert `manifest.json` parity at `-benchtime 2s -count 6 -cpu 2 -benchmem`.
+As a result, it's common knowledge (e.g. we do this in the `prometheus.rs` project) to AI-type decoding code rather than generate it (😱). Let's drop Snappy, `prost`, and Blood's `pkg/proto`, and write the same scalar Protobuf decoder by hand: `517` lines of Rust for both string modes below, and `440` lines of Blood. Both read pre-decompressed `rw2_200.pb` and `rw2_2000.pb`, count and reserve packed fields, validate UTF-8, and assert `manifest.json` parity at `-benchtime 2s -count 6 -cpu 2 -benchmem`.
 
 Owned strings, Rust on `glibc` vs default Blood vs `BLOOD_RT_NOCACHE=1`:
 
@@ -347,7 +347,7 @@ DecodeRemoteWriteHand/samples=2000-2   7.525k ± 0%   6.821k ± 0%   -9.36% (p=0
 geomean                                2.544k        2.179k       -14.35%
 ```
 
-Blood cannot write `Vec<view str>` yet because validating UTF-8 into a `view str` without copying is still open in [issue #464](https://github.com/anomalyco/blood/issues/464).
+You cannot write `Vec<view str>` yet because validating UTF-8 into a `view str` without copying is still open in [issue #464](https://github.com/anomalyco/blood/issues/464).
 
 ## How I benchmarked Blood with `benchstat`
 
