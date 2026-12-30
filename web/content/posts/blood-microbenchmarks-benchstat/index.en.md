@@ -423,6 +423,7 @@ There are many things I liked:
 - **Testing with `provide`.** Wrapping [`run_cli`](https://github.com/bwplotka/benchfmt.blood/blob/a81fe90/convert_tests.blood#L87-L104) in `provide { std.sys.MemFs, std.sys.Stdio.Capture }` isolated the filesystem and stdio in one line, no mock traits or temp dirs.
 - **Diagnostics and `blood lint`.** Clear borrow-escape hints, and `blood lint` caught `silent_catch`, `clone_in_loop`, `needless_clone`, and unused `fails` right away.
 - **Honest verification types.** `compiler/prove` checks bounds and overflow without an SMT solver, and `Proof<A>` separates `.Proved` from `.Bounded` and `.Sampled`.
+- **Readability.** Blood reads pretty well, better than Rust. Skipping `let mut`, semicolons, and `'a` lifetime noise makes code much easier to scan.
 
 Rough edges:
 
