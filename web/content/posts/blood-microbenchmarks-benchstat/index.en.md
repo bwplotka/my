@@ -241,11 +241,13 @@ geomean                                                  ²                  -9.
 
 ### Why did Blood beat Rust on Remote Write?
 
-Out of the box, Blood really **is** faster here: `1.282m` vs Rust's `2.022m` on `DecodeRemoteWrite` at `2,000` series (`36.60%` faster, with less than half the allocations).
+Out of the box, Blood really **is** faster here: `1.282m` vs Rust's `2.022m` on `DecodeRemoteWrite` at `2,000` series (`36.60%` faster, with less than half the allocations). But the real gem lies if we deep on **why** and it proves **that the only super power of Blood is that.. it's newer (:**. 
 
-The real question is **why**. Does Blood's compiler generate faster machine code than Rust's, or does Blood simply ship faster default libraries and a faster allocator? If the gap comes from defaults, you can tune Rust to catch up.
+> Essentially, there's nothing special in Blood's compiler that generate more efficient machine code than Rust's, Blood simply does not have a tech debt in standard libraries (yet).
+> 
+> It's an interesting observation. Simply "rewriting" software often exposes problems that can be "simply" solved on older software IF we are willing to break compatibility. Which brings us to the question -- **with AI do we need such a strong compatibility guarantees?**
 
-On the identical `DecodeVarints` loop (no Protobuf or Snappy libraries involved), both languages compile through LLVM `-O3` and Rust is slightly ahead at `4.891µ` vs `5.037µ`, putting Blood `+2.99%` behind with `p=0.015`. Rebuilding Blood with `BLOOD_CPU=generic` instead of its default `x86-64-v3` stayed within `0.16%` geomean, so CPU target flags did not skew the table.
+Let's prove the above. On the identical `DecodeVarints` loop (no Protobuf or Snappy libraries involved), both languages compile through LLVM `-O3` and Rust is slightly ahead at `4.891µ` vs `5.037µ`, putting Blood `+2.99%` behind with `p=0.015`. Rebuilding Blood with `BLOOD_CPU=generic` instead of its default `x86-64-v3` stayed within `0.16%` geomean, so CPU target flags did not skew the table.
 
 I also checked whether Blood's `+2.99%` gap on `DecodeVarints` came from the release-mode overflow checks mentioned earlier. Adding Blood's `@overflow(wrap)` attribute disables those runtime checks on `decode_varints` so it wraps like Rust in `--release`. Surprisingly, disabling the checks ran `+8.39%` slower: LLVM had already removed the overflow traps in the default checked build, so `@overflow(wrap)` only shifted inlining into the benchmark closure. Below are Blood-only numbers comparing default Blood (`checked`) against Blood with `@overflow(wrap)` (`wrap`):
 
