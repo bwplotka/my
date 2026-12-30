@@ -16,7 +16,7 @@ featuredImage: "/og-images/benchfmt-blood.png"
 >
 > Blood is not ready for production, yet it packs sharp ideas like typed `fails`, `provide` effects, and built-in allocation counters. Its default Remote Write decode also [beat Rust at first](#why-did-blood-beat-rust-on-remote-write), mostly thanks to faster runtime and library defaults rather than faster codegen.
 
-It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **create them** so we should expect new stuff more often. Yes, it might be scary to see most of the SW being rewritten (often without a good reason 🙃), but I think there's a lot of value. While unstable, distracting and not ideal for production use, rewritten SW often pack amazing ideas and innovations we can combine one day into a better tech in future.
+It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **[create them](https://x.com/deedydas/status/2133975876870234409)** so we should expect new stuff more often. Yes, it might be scary to see most of the SW being rewritten (often without a good reason 🙃), but I think there's a lot of value. While unstable, distracting and not ideal for production use, rewritten SW often pack amazing ideas and innovations we can combine one day into a better tech in future.
 
 That's why I got curious about a new systems language called [Blood](https://blood-lang.org) which started flooding my feeds. Anomaly, the team behind OpenCode, published the first public release `v0.0.19` on December 22, 2026, led by Kit Langton. A week later, the repo already sits past 21,300 stars, nearly 3,400 open issues, and around 270 open pull requests. Things move quick.
 
