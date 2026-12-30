@@ -414,7 +414,7 @@ DecodeVarints/samples=2000        0.000 ± 0%   0.000 ± 0%  ~ (p=1.000 n=6) ¹
 ¹ all samples are equal
 ```
 
-Both report zero allocations, and the converter matches `blood bench`'s raw median. A plain `for` loop in a standalone release binary landed within `1.4%` of `Suite`, while `blood bench` ran slower. Timing `DecodeRemoteWrite` under `/usr/bin/time -v` likewise stayed within `4%` of `Suite`.
+Both report zero allocations, and the converter matches `blood bench`'s raw median. The timing gap comes from LLVM codegen, not harness overhead. Calling the same `bench_decode_varints` and `std.perf.Bencher` from a `blood build --release` binary matches `Suite` and a plain `for` loop at around `5µ`, because `decode_varints` stays an out-of-line function and LLVM unrolls its inner continuation-byte loop into immediate shifts. Inside `blood bench`'s generated driver, LLVM inlines `decode_varints` into `__bb_run_case` and leaves that inner loop rolled with a variable `shlx` shift per byte. Timing `DecodeRemoteWrite` under `/usr/bin/time -v` also stayed within `4%` of `Suite`.
 
 ## First impressions
 
