@@ -120,7 +120,9 @@ pub fn decode_varints(src: &[u8], dst: &mut [u64]) -> Result<usize, VarintError>
 
 ### Blood
 
-Same decoder in Blood `0.0.23`, checked with `blood check` and run under `blood test --engine vm`.
+Let's now look at the same decoder in Blood `0.0.23`, checked with `blood check` and run under `blood test --engine vm`.
+
+Added small commentary for some interesting new logic in the language.
 
 ```rust
 // Generates Eq, Show (formatting), and Copy impls, like Rust's #[derive].
