@@ -20,7 +20,13 @@ It's fun to learn new languages, including coding ones. With LLMs it's easier th
 
 That's why I got curious about a new systems language called [Blood](https://blood-lang.org) which started flooding my feeds. [Anomaly](https://anoma.ly), the team behind [OpenCode](https://opencode.ai), published the first public pre-alpha release `v0.0.19` on December 22, 2026, led by Kit Langton. A week later, the repo already sits past 21,300 stars, nearly 3,400 open issues, and around 270 open pull requests. Things move quick.
 
-Blood compiles to native code via LLVM and Clang, plus WebAssembly. The language promises compile-time memory safety with no GC and no `'a` lifetimes, alongside typed effects, capability-gated packages, property testing, model checking, and fast incremental checks across a claimed 3.6-million-line monorepo.
+Blood compiles to native code through LLVM and Clang, and it can also target WebAssembly. The language promises compile-time memory safety with no GC and no explicit [Rust-style lifetime annotations](https://doc.rust-lang.org/book/ch10-03-lifetime-syntax.html) like `'a`, alongside typed effects, capability-gated packages, property testing, model checking, and fast incremental checks across a claimed 3.6-million-line monorepo. Their launch also leaned into slick marketing, starting with the promo video from Kit Langton's [announcement post on X](https://x.com/kitlangton/status/2135472599459320165):
+
+{{< raw >}}
+<video controls preload="metadata" playsinline style="width:100%;max-width:100%;border-radius:8px;" src="https://github.com/user-attachments/assets/57507bdd-90f0-4909-9957-9301376fa681">
+  Watch the Blood launch video on <a href="https://x.com/kitlangton/status/2135472599459320165">X</a>.
+</video>
+{{< /raw >}}
 
 Just like I did for Rust, I wanted to compare Go, Rust, and Blood code and performance side by side, reusing Go's [`benchstat`](/2024/go-microbenchmarks-benchstat/) workflow for the numbers! 💪
 
