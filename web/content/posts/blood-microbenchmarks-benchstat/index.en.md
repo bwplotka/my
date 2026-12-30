@@ -134,7 +134,7 @@ pub enum VarintError {
 }
 
 // [u8] is a byte slice, borrowed read-only by default (like Rust's &[u8]).
-// mut borrows dst exclusively; fails lists checked errors instead of Result.
+// mut borrows dst exclusively; fails lists checked errors instead of Rust's Result or Go's errors.
 pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError } {
     // Locals are mutable by default (no let mut), and semicolons are omitted.
     let n: u64 = 0
