@@ -180,7 +180,7 @@ pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError }
 }
 ```
 
-Honestly, except that loop, implicit return and that eye bleeding snake case for functions (I spent too much time with Go), Blood reads quite well! It sort of reads like a calmer middle ground between Go and Rust:
+Honestly, except that `loop` vs `while` duplication, implicit return and that eye bleeding snake case for functions (I spent too much time with Go), Blood reads quite well! It sort of reads like a calmer middle ground between Go and Rust:
 
 - **No `let mut` or semicolons.** Locals are mutable by default, while parameter modes stay explicit at signatures and call sites: `src: [u8]` borrows for read, `mut dst: Vec<u64>` borrows exclusively, and `move` transfers ownership. I like call-site `mut` and `move` because mutation jumps out in review. I also don't mind mutable-by-default locals - we don't have that choice in Go anyway (: 
 - **Typed `fails` clauses.** Functions declare exact errors like `fails { VarintError }` and exit with `fail .DstTooSmall`. Unlike Go's `error`, the compiler requires `?` propagation or exhaustive `try { ... } catch { ... }`, rejecting missing branches with `unhandled_failure` and dead arms with `unreachable_catch_arm`. An interesting way to cut `if err != nil` noise and Rust wrapper enums, though large APIs must avoid checked-exception sprawl.
