@@ -12,9 +12,11 @@ images:
 featuredImage: "/og-images/benchfmt-blood.png"
 ---
 
-> **TL;DR:** I took [Blood](https://github.com/anomalyco/blood), a new GC-free systems language without Rust-style lifetime annotations, for a spin against Go and Rust. I compare `DecodeVarints` and Prometheus Remote Write 2.0 decoding side by side, plus first impressions from writing [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) for `benchstat`.
+> **TL;DR:** I took [Blood](https://github.com/anomalyco/blood), a new GC-free systems language without Rust-style lifetime annotations, for a spin against Go and Rust. I compare `DecodeVarints` and protobuf decoding side by side, plus first impressions from writing [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) for `benchstat`.
 >
-> Blood is not ready for production, yet it packs sharp ideas like typed `fails`, `provide` effects, and built-in allocation counters. Its default Remote Write decode [beat Rust out of the box](#why-did-blood-beat-rust-on-protobuf-decoding), not because Blood's compiler generates faster machine code, but because it is newer and carries no legacy standard library or API compatibility debt yet. That matches [Ray Myers' take on Blood vs `ripgrep`](https://www.linkedin.com/feed/update/urn:li:activity:7543713835312959489/): you can match those wins in Rust, which raises the bigger question of whether we still need such strong compatibility guarantees in the AI era.
+> Generally, Blood is not ready for production, yet it packs sharp ideas like typed `fails`, `provide` effects, and built-in allocation counters. It often beats default Rust,  not because or some magic Blood compiler or feature, but because Blood is simply newer and carries no legacy standard library or API compatibility debt yet. 
+>
+> **That matches [Ray Myers' take on Blood vs `ripgrep`](https://www.linkedin.com/feed/update/urn:li:activity:7543713835312959489/): you can match those wins in Rust, which raises the bigger question of whether we still need such strong compatibility guarantees in the AI era**.
 
 It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **[create them](https://x.com/deedydas/status/2133975876870234409)** so we should expect new stuff more often. Yes, it might be scary to see most of the SW being rewritten (often without a good reason 🙃), but I think there's a lot of value. While unstable, distracting, and not ideal for production use, rewritten SW often packs amazing ideas and innovations we can combine one day into better tech in the future.
 
