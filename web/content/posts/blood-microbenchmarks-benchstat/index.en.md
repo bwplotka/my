@@ -26,6 +26,8 @@ Just like I did for Rust, I wanted to compare Go, Rust, and Blood code and perfo
 
 ## Comparing code: Go vs Rust vs Blood
 
+Let's look at some code!
+
 I reused `DecodeVarints` from my [`benchfmt.rs` post](/2026/rust-microbenchmarks-benchstat/), a zero-allocation unsigned LEB128 varint stream decoder.
 
 ### Go
