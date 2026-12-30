@@ -398,6 +398,6 @@ Rough edges:
 
 ## Summary
 
-Use Blood in production? No, and its authors agree. Watch it? Yes. Typed `fails`, `provide` effects, 23-byte inline strings, built-in `std.perf` counters, and `Proof<A>` are sharp ideas. With matching code, Blood tracks Rust in speed, while Rust wins once you reach for zero-copy lifetimes.
+Use Blood in production? No, and its authors agree. Watch it? Yes. It also scores well on readability, sitting cleanly between Go and Rust once you get past `loop` and `snake_case`. Typed `fails`, `provide` effects, 23-byte inline strings, built-in `std.perf` counters, and `Proof<A>` are sharp ideas. With matching code, Blood tracks Rust in speed, while Rust wins once you reach for zero-copy lifetimes.
 
 Try [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood), and let me know on GitHub what to compare next.
