@@ -14,7 +14,7 @@ featuredImage: "/og-images/benchfmt-blood.png"
 
 > **TL;DR:** I took [Blood](https://github.com/anomalyco/blood), a new GC-free systems language without Rust-style lifetime annotations, for a spin against Go and Rust. I compare `DecodeVarints` and protobuf decoding side by side, plus first impressions from writing [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) for `benchstat`.
 >
-> Generally, Blood is not ready for production, yet it packs sharp ideas like typed `fails`, `provide` effects, and built-in allocation counters. It often beats default Rust,  not because or some magic Blood compiler or feature, but because Blood is simply newer and carries no legacy standard library or API compatibility debt yet. 
+> Generally, Blood is not ready for production, yet it packs sharp ideas like typed `fails`, `provide` effects, and built-in allocation counters. It often beats default Rust, not because of some magic Blood compiler or feature, but because Blood is simply newer and carries no legacy standard library or API compatibility debt yet.
 >
 > **That matches [Ray Myers' take on Blood vs `ripgrep`](https://www.linkedin.com/feed/update/urn:li:activity:7543713835312959489/): you can match those wins in Rust, which raises the bigger question of whether we still need such strong compatibility guarantees in the AI era**.
 
