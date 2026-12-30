@@ -18,7 +18,7 @@ featuredImage: "/og-images/benchfmt-blood.png"
 
 It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **[create them](https://x.com/deedydas/status/2133975876870234409)** so we should expect new stuff more often. Yes, it might be scary to see most of the SW being rewritten (often without a good reason 🙃), but I think there's a lot of value. While unstable, distracting and not ideal for production use, rewritten SW often pack amazing ideas and innovations we can combine one day into a better tech in future.
 
-That's why I got curious about a new systems language called [Blood](https://blood-lang.org) which started flooding my feeds. Anomaly, the team behind OpenCode, published the first public release `v0.0.19` on December 22, 2026, led by Kit Langton. A week later, the repo already sits past 21,300 stars, nearly 3,400 open issues, and around 270 open pull requests. Things move quick.
+That's why I got curious about a new systems language called [Blood](https://blood-lang.org) which started flooding my feeds. [Anomaly](https://anoma.ly), the team behind [OpenCode](https://opencode.ai), published the first public pre-alpha release `v0.0.19` on December 22, 2026, led by Kit Langton. A week later, the repo already sits past 21,300 stars, nearly 3,400 open issues, and around 270 open pull requests. Things move quick.
 
 Blood compiles to native code via LLVM and Clang, plus WebAssembly. The language promises compile-time memory safety with no GC and no `'a` lifetimes, alongside typed effects, capability-gated packages, property testing, model checking, and fast incremental checks across a claimed 3.6-million-line monorepo.
 
