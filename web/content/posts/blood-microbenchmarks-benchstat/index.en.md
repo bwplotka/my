@@ -247,7 +247,7 @@ The real question is **why**. Does Blood's compiler generate faster machine code
 
 On the identical `DecodeVarints` loop (no Protobuf or Snappy libraries involved), both languages compile through LLVM `-O3` and Rust is slightly ahead at `4.891µ` vs `5.037µ`, putting Blood `+2.99%` behind with `p=0.015`. Rebuilding Blood with `BLOOD_CPU=generic` instead of its default `x86-64-v3` stayed within `0.16%` geomean, so CPU target flags did not skew the table.
 
-Adding `@overflow(wrap)` ran `+8.39%` slower. LLVM already dropped the overflow traps in the checked build, so wrapping only shifted inlining:
+I also checked whether Blood's `+2.99%` gap on `DecodeVarints` came from the release-mode overflow checks mentioned earlier. Adding Blood's `@overflow(wrap)` attribute disables those runtime checks on `decode_varints` so it wraps like Rust in `--release`. Surprisingly, disabling the checks ran `+8.39%` slower: LLVM had already removed the overflow traps in the default checked build, so `@overflow(wrap)` only shifted inlining into the benchmark closure:
 
 ```text
 goos: linux
