@@ -14,7 +14,7 @@ featuredImage: "/og-images/benchfmt-blood.png"
 
 > **TL;DR:** I took [Blood](https://github.com/anomalyco/blood), a new GC-free systems language without Rust-style lifetime annotations, for a spin against Go and Rust. I compare `DecodeVarints` and Prometheus Remote Write 2.0 decoding side by side, plus first impressions from writing [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) for `benchstat`.
 >
-> Blood is not ready for production, yet it packs sharp ideas like typed `fails`, `provide` effects, and built-in allocation counters. Its default Remote Write decode [beat Rust out of the box](#why-did-blood-beat-rust-on-remote-write), mostly thanks to faster runtime and library defaults rather than faster codegen. The result matches [Ray Myers' take on Blood vs `ripgrep`](https://www.linkedin.com/feed/update/urn:li:activity:7543713835312959489/): the speedups come from implementation choices you can match in Rust, not a faster language.
+> Blood is not ready for production, yet it packs sharp ideas like typed `fails`, `provide` effects, and built-in allocation counters. Its default Remote Write decode [beat Rust out of the box](#why-did-blood-beat-rust-on-protobuf-decoding), not because Blood's compiler generates faster machine code, but because it is newer and carries no legacy standard library or API compatibility debt yet. That matches [Ray Myers' take on Blood vs `ripgrep`](https://www.linkedin.com/feed/update/urn:li:activity:7543713835312959489/): you can match those wins in Rust, which raises the bigger question of whether we still need such strong compatibility guarantees in the AI era.
 
 It's fun to learn new languages, including coding ones. With LLMs it's easier than ever to learn and **[create them](https://x.com/deedydas/status/2133975876870234409)** so we should expect new stuff more often. Yes, it might be scary to see most of the SW being rewritten (often without a good reason 🙃), but I think there's a lot of value. While unstable, distracting and not ideal for production use, rewritten SW often pack amazing ideas and innovations we can combine one day into a better tech in future.
 
@@ -431,6 +431,8 @@ Rough edges:
 
 ## Summary
 
-Use Blood in production? No, and its authors agree. Watch it? Yes. It also scores well on readability, sitting cleanly between Go and Rust once you get past `loop` and `snake_case`. Typed `fails`, `provide` effects, 23-byte inline strings, built-in `std.perf` counters, and `Proof<A>` are sharp ideas. With matching code, Blood tracks Rust in speed, while Rust wins once you reach for zero-copy lifetimes.
+Use Blood in production? No, and its authors agree. Watch it? Yes. It also scores well on readability, sitting cleanly between Go and Rust once you get past `loop` and `snake_case`. Typed `fails`, `provide` effects, 23-byte inline strings, built-in `std.perf` counters, and `Proof<A>` are sharp ideas.
+
+The main takeaway on speed is simple: Blood's compiler does not beat Rust's codegen. Blood just starts fresh without standard library or API compatibility debt yet. With matching code, Blood tracks Rust, while Rust pulls ahead once you reach for zero-copy lifetimes. Rewrites mostly expose what older software could already do if we were willing to break compatibility, leaving an open question: with AI, do we still need such strong compatibility guarantees?
 
 Try [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood), and let me know on GitHub what to compare next.
