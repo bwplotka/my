@@ -385,9 +385,9 @@ Because capturing closures cannot live in a `Vec`, `suite.bench` runs right away
 
 ### Does `benchfmt.blood` match `blood bench`?
 
-`benchfmt.blood` ([`a81fe90`](https://github.com/bwplotka/benchfmt.blood/commit/a81fe90)) reads the exact same `std.perf.now_ns()`, `heap_allocs()`, and `heap_bytes()` intrinsics as `blood bench`, and both `benchfmt blood` (converting `blood bench --json`) and `Suite` pass `benchfmt validate --strict`.
+`benchfmt.blood` reads the same `std.perf` clock and allocation counters as `blood bench`, and both the JSON converter and `Suite` pass `benchfmt validate --strict`.
 
-To sanity-check the numbers on Blood `0.0.23`, I inlined `varints_2000.bin` (`4,798` bytes, so `blood bench` could run without disk `needs`) and compared `6` samples of `blood bench --json --samples 6 --min-ms 3000` (run inside the Clang 18 container with `?? 0` instead of `?`, renaming `BenchmarkApp.bench_decode_varints` to `BenchmarkDecodeVarints/samples=2000`) against `Suite` at `-benchtime 500ms -count 6 -benchmem` on the host:
+To check overhead, I inlined the varint fixture so `blood bench` could run without disk access and compared `blood bench --json` against `Suite` on `DecodeVarints`:
 
 ```bash
 benchstat -ignore cpu -filter '-.unit:B/s' blood-bench.txt benchfmt-suite.txt
@@ -412,7 +412,7 @@ DecodeVarints/samples=2000        0.000 ± 0%   0.000 ± 0%  ~ (p=1.000 n=6) ¹
 ¹ all samples are equal
 ```
 
-Both report `0 B/op` and `0 allocs/op`, and the converter matches `blood bench`'s raw `median_ns_per_iter` (`6352.14 ns`). A standalone release binary with a plain `for` loop and no benchmark harness hit `5.179µ` median across `6` runs of `200,000` iterations, within `1.4%` of `Suite`'s `5.251µ`, while `blood bench` itself ran slower at `6.352µ`. On `DecodeRemoteWrite` at `2,000` series, running `1,000x` under `/usr/bin/time -v` gave `1.33s` total CPU (`~1.33 ms/op`) and `3,500 KiB` peak RSS, within `4%` of `Suite`'s `1.282m`.
+Both report zero allocations, and the converter matches `blood bench`'s raw median. A plain `for` loop in a standalone release binary landed within `1.4%` of `Suite`, while `blood bench` ran slower. Timing `DecodeRemoteWrite` under `/usr/bin/time -v` likewise stayed within `4%` of `Suite`.
 
 ## First impressions
 
