@@ -175,7 +175,7 @@ pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError }
         dst[n] = x
         n += 1
     }
-    // Implicit return of the final expression, no `return` keyword (like Rust).
+    // Implicit return of the final expression, no `return` keyword (like Rust or Go).
     n
 }
 ```
