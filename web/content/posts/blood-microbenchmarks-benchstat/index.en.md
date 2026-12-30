@@ -418,7 +418,7 @@ Both report zero allocations, and the converter matches `blood bench`'s raw medi
 
 [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) came to 1,858 lines plus 367 lines of tests, passing `blood check`, `blood lint`, and all 19 native tests in [CI](https://github.com/bwplotka/benchfmt.blood/actions/runs/51940292344) on Clang 18.
 
-Liked:
+There are many things I liked:
 
 - **Testing with `provide`.** Wrapping [`run_cli`](https://github.com/bwplotka/benchfmt.blood/blob/a81fe90/convert_tests.blood#L87-L104) in `provide { std.sys.MemFs, std.sys.Stdio.Capture }` isolated the filesystem and stdio in one line, no mock traits or temp dirs.
 - **Diagnostics and `blood lint`.** Clear borrow-escape hints, and `blood lint` caught `silent_catch`, `clone_in_loop`, `needless_clone`, and unused `fails` right away.
