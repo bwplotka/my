@@ -416,10 +416,12 @@ Both report zero allocations, and the converter matches `blood bench`'s raw medi
 
 ## First impressions
 
-[`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) came to 1,858 lines plus 367 lines of tests, passing `blood check`, `blood lint`, and all 19 native tests in [CI](https://github.com/bwplotka/benchfmt.blood/actions/runs/51940292344) on Clang 18.
+After writing [`benchfmt.blood`](https://github.com/bwplotka/benchfmt.blood) (1,858 lines plus 367 lines of tests, passing `blood check`, `blood lint`, and all 19 native tests in [CI](https://github.com/bwplotka/benchfmt.blood/actions/runs/51940292344) on Clang 18) and the decoders above, here is what stood out about both the language and its tooling.
 
 There are many things I liked:
 
+- **Typed `fails` and explicit call-site modes.** Exhaustive `fails` clauses cut Go's `if err != nil` noise and Rust wrapper enums, while call-site `mut` and `move` make mutations easy to spot in review.
+- **Stronger runtime defaults.** Overflow checks stay on in `--release`, `str` inlines up to 23 bytes, and the runtime ships a per-thread slab allocator out of the box.
 - **Testing with `provide`.** Wrapping [`run_cli`](https://github.com/bwplotka/benchfmt.blood/blob/a81fe90/convert_tests.blood#L87-L104) in `provide { std.sys.MemFs, std.sys.Stdio.Capture }` isolated the filesystem and stdio in one line, no mock traits or temp dirs.
 - **Diagnostics and `blood lint`.** Clear borrow-escape hints, and `blood lint` caught `silent_catch`, `clone_in_loop`, `needless_clone`, and unused `fails` right away.
 - **Honest verification types.** `compiler/prove` checks bounds and overflow without an SMT solver, and `Proof<A>` separates `.Proved` from `.Bounded` and `.Sampled`.
@@ -427,6 +429,8 @@ There are many things I liked:
 
 Rough edges:
 
+- **Trade-offs from dropping lifetimes.** Capturing closures cannot live in structs or `Vec`, `Vec.iter()` and `Map.iter()` are missing, lookups like `Vec.get` and `Map.get` clone unless you call `*_view`, and there is no zero-copy `Vec<view str>` yet ([issue #464](https://github.com/anomalyco/blood/issues/464)).
+- **Syntax quirks and error sprawl.** Having both `loop` and `while`, implicit returns, and `snake_case` functions felt awkward coming from Go. Integer `.to_*()` casts still wrap silently, and `fails` clauses risk checked-exception sprawl in larger APIs.
 - **VM skips host effects.** `blood test --engine vm` ran 15 of 19 tests without Clang, skipping the 4 touching `now_ns()`, `MemFs`, or `Stdio.Capture`.
 - **Fast `check`, slower builds.** [`blood-benchmarks`](https://github.com/anomalyco/blood-benchmarks) reports `80.53 ms` warm `check` vs `7,568 ms` for `cargo check --workspace` on 1.045M lines. Leaf dev rebuilds run slower at `9,480 ms` vs `742.9 ms`, and cold release takes `62,462 ms` vs `41,805 ms`.
 - **Workspace-only `.Path` deps.** Local path dependencies require a shared `workspace.blood` ancestor.
