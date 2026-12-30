@@ -317,7 +317,7 @@ geomean                                3.444k        2.544k       -26.13%       
 
 The lead disappears. At `2,000` series, default Blood at `1.662m` ties Rust at `1.625m` with `p=0.132`, despite cutting allocations by `22.33%`. With the slab cache off, both hit `glibc` and Blood runs `1.911m`, `+17.60%` slower with `p=0.002`. Ignore the `± 38%` spread on `samples=200`; one Rust epoch hit a host spike.
 
-With Rust lifetimes, borrowing `symbols` straight from the input buffer as `Vec<&'a str>` cuts `2,000` series to `1.176m`, `29.27%` faster than default Blood:
+Now, we can do better! With Rust lifetimes (missing in Blood, claimed as an advantage), borrowing `symbols` straight from the input buffer as `Vec<&'a str>` cuts `2,000` series to `1.176m`, `29.27%` faster than default Blood:
 
 ```bash
 benchstat -col /lang -filter '-.unit:B/s' hand_blood.txt hand_rust_borrowed.txt
