@@ -239,7 +239,7 @@ geomean                                                  ²                  -9.
 ² summaries must be >0 to compute geomean
 ```
 
-### Why did Blood beat Rust on Remote Write?
+### Why did Blood beat Rust on protobuf decoding?
 
 Out of the box, Blood really **is** faster here: `1.282m` vs Rust's `2.022m` on `DecodeRemoteWrite` at `2,000` series (`36.60%` faster, with less than half the allocations). But the real gem lies if we deep on **why** and it proves **that the only super power of Blood is that.. it's newer (:**. 
 
