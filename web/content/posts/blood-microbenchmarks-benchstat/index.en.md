@@ -158,7 +158,6 @@ pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError }
         let x: u64 = (b & 0x7f).to_u64()
         let shift: u64 = 7
         // Infinite loop until break, like Rust's loop and Go's bare `for`.
-        // (why have two things doing the same job instead of a bare 'while'?)
         loop {
             if i >= src_len {
                 fail .UnexpectedEof
@@ -182,7 +181,7 @@ pub fn decode_varints(src: [u8], mut dst: Vec<u64>) -> u64 fails { VarintError }
 }
 ```
 
-Honestly, except for that `loop` vs `while` duplication, implicit returns, and that eye-bleeding snake case for functions (I spent too much time with Go), Blood reads quite well! It sort of reads like a calmer middle ground between Go and Rust:
+Honestly, aside from small personal nits like implicit returns, `loop` alongside `while`, and `snake_case` functions (I spent too much time with Go), Blood reads quite well! It sort of reads like a calmer middle ground between Go and Rust:
 
 - **No `let mut` or semicolons.** Locals are mutable by default, while parameter modes stay explicit at signatures and call sites: `src: [u8]` borrows for read, `mut dst: Vec<u64>` borrows exclusively, and `move` transfers ownership. I like call-site `mut` and `move` because mutation jumps out in review. I also don't mind mutable-by-default locals - we don't have that choice in Go anyway (:
 - **Typed `fails` clauses.** Functions declare exact errors like `fails { VarintError }` and exit with `fail .DstTooSmall`. Unlike Go's `error`, the compiler requires `?` propagation or exhaustive `try { ... } catch { ... }`, rejecting missing branches with `unhandled_failure` and dead arms with `unreachable_catch_arm`. It's an interesting way to cut `if err != nil` noise and Rust wrapper enums, though large APIs must avoid checked-exception sprawl.
@@ -432,7 +431,7 @@ There are many things I liked:
 Rough edges:
 
 - **Trade-offs from dropping lifetimes.** Capturing closures cannot live in structs or `Vec`, `Vec.iter()` and `Map.iter()` are missing, lookups like `Vec.get` and `Map.get` clone unless you call `*_view`, and there is no zero-copy `Vec<view str>` yet ([issue #464](https://github.com/anomalyco/blood/issues/464)).
-- **Syntax quirks and error sprawl.** Having both `loop` and `while`, implicit returns, and `snake_case` functions felt awkward coming from Go. Integer `.to_*()` casts still wrap silently, and `fails` clauses risk checked-exception sprawl in larger APIs.
+- **Wrapping casts and error sprawl.** Integer `.to_*()` casts still wrap silently, and `fails` clauses risk checked-exception sprawl in larger APIs.
 - **VM skips host effects.** `blood test --engine vm` ran 15 of 19 tests without Clang, skipping the 4 touching `now_ns()`, `MemFs`, or `Stdio.Capture`.
 - **Fast `check`, slower builds.** [`blood-benchmarks`](https://github.com/anomalyco/blood-benchmarks) reports `80.53 ms` warm `check` vs `7,568 ms` for `cargo check --workspace` on 1.045M lines. Leaf dev rebuilds run slower at `9,480 ms` vs `742.9 ms`, and cold release takes `62,462 ms` vs `41,805 ms`.
 - **Workspace-only `.Path` deps.** Local path dependencies require a shared `workspace.blood` ancestor.
@@ -440,7 +439,7 @@ Rough edges:
 
 ## Summary
 
-Use Blood in production? No, and its authors agree. Watch it? Yes. It also scores well on readability, sitting cleanly between Go and Rust once you get past `loop` and `snake_case`. Typed `fails`, `provide` effects, 23-byte inline strings, built-in `std.perf` counters, and `Proof<A>` are sharp ideas.
+Use Blood in production? No, and its authors agree. Watch it? Yes. It also scores well on readability, sitting cleanly between Go and Rust. Typed `fails`, `provide` effects, 23-byte inline strings, built-in `std.perf` counters, and `Proof<A>` are sharp ideas.
 
 The main takeaway on speed is simple: Blood's compiler does not beat Rust's codegen. Blood just starts fresh without standard library or API compatibility debt yet. With matching code, Blood tracks Rust, while Rust pulls ahead once you reach for zero-copy lifetimes. Rewrites mostly expose what older software could already do if we were willing to break compatibility, leaving an open question: with AI, do we still need such strong compatibility guarantees?
 
